@@ -15,9 +15,27 @@ rule all:
         "outputs/reporting/manifest.json"
 
 
+# 数据接入：给出基因 -> 自动拉取致病位点，产出种子输入 variant_input.json
+rule variant_fetcher:
+    output:
+        "outputs/variant_fetcher/variant_input.json"
+    log:
+        "outputs/variant_fetcher/snakemake.log"
+    params:
+        out_dir="outputs/variant_fetcher",
+        gene=config["variant_fetcher"]["gene"]
+    shell:
+        """
+        run-variant-fetcher \
+          --gene {params.gene} \
+          --output-dir {params.out_dir} \
+          2> {log}
+        """
+
+
 rule target_validation:
     input:
-        variant="data/variant_input.json"
+        variant="outputs/variant_fetcher/variant_input.json"
     output:
         manifest="outputs/target_validation/manifest.json"
     log:

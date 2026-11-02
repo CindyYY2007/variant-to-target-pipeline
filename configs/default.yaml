@@ -1,6 +1,11 @@
 # 运行配置（框架占位，无实质内容）
 # TODO: 定义各模块运行参数。
 # 注意：input_hash 计算中 parameters 禁止使用浮点数值，一律用字符串或整数。
+variant_fetcher:
+  gene: "KRT14"
+  organism: 9606
+  significance: ["Pathogenic", "Likely pathogenic"]
+  reviewed: true
 target: {}
 structure: {}
 screening: {}

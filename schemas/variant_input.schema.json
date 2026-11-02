@@ -2,7 +2,79 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "variant_input.schema.json",
   "title": "VariantInput",
-  "description": "种子输入契约：流水线的起点（基因突变位点）。不含 run_id/input_hash 等溯源字段。TODO: 定义具体业务字段（如 gene_symbol、hgvs、uniprot_id 等）。",
+  "description": "种子输入契约：由 variant_fetcher 从 UniProt/ClinVar 拉取的致病位点列表。不含 run_id/input_hash 等溯源字段，仅含数据来源溯源（source）。",
   "type": "object",
-  "properties": {}
+  "required": [
+    "gene_symbol",
+    "uniprot_accession",
+    "organism",
+    "filters",
+    "source",
+    "variants"
+  ],
+  "properties": {
+    "gene_symbol": { "type": "string", "description": "基因符号，如 KRT14" },
+    "uniprot_accession": { "type": "string", "description": "UniProt 主 accession，如 P02533" },
+    "entry_name": { "type": "string", "description": "UniProt entry name，如 K1C14_HUMAN" },
+    "protein_name": { "type": "string" },
+    "organism": {
+      "type": "object",
+      "required": ["taxid", "name"],
+      "properties": {
+        "taxid": { "type": "integer" },
+        "name": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "filters": {
+      "type": "object",
+      "required": ["clinical_significance", "reviewed"],
+      "properties": {
+        "clinical_significance": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "ClinVar 临床意义白名单，如 Pathogenic / Likely pathogenic"
+        },
+        "reviewed": {
+          "type": "boolean",
+          "description": "仅保留 UniProt 已审编位点（有 ftId / VAR_xxxx）"
+        }
+      },
+      "additionalProperties": false
+    },
+    "source": {
+      "type": "object",
+      "required": ["retrieved_at"],
+      "properties": {
+        "uniprot_release": { "type": "string" },
+        "clinvar_version": { "type": "string" },
+        "retrieved_at": { "type": "string", "format": "date-time" },
+        "api_url": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "variants": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/variant" }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "variant": {
+      "type": "object",
+      "required": ["position", "clinical_significance", "feature_id"],
+      "properties": {
+        "position": { "type": "integer", "description": "蛋白序列位置（1-based）" },
+        "wildtype": { "type": "string", "description": "参考氨基酸，复杂变异可为空" },
+        "mutant": { "type": "string", "description": "变异氨基酸（或 del/ins 等）" },
+        "hgvs_protein": { "type": "string", "description": "HGVS 蛋白表示，如 p.Lys116Asn" },
+        "feature_id": { "type": "string", "description": "UniProt 特征编号，如 VAR_010438" },
+        "clinical_significance": { "type": "string", "description": "ClinVar 临床意义，如 Pathogenic" },
+        "review_status": { "type": "string", "description": "ClinVar 审评状态" },
+        "disease": { "type": "string", "description": "关联疾病名称" }
+      },
+      "additionalProperties": false
+    }
+  }
 }

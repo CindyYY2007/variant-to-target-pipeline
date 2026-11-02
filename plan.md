@@ -30,6 +30,7 @@ drug-discovery-pipeline/
 ├── contracts/               # 由 JSON Schema 自动生成的各语言代码
 │   └── python/              # 独立的 Python 包 (含 pyproject.toml)
 ├── modules/                 # 独立子项目目录，每个模块语言/依赖独立
+│   ├── variant_fetcher/     # 【已实现】基因 -> 致病位点 数据接入 (jsonschema 直验，不依赖 contracts)
 │   ├── target_validation/   # Python 子项目 (pyproject.toml 依赖 contracts/python)
 │   ├── structure_modeling/  # Python 子项目
 │   ├── virtual_screening/   # Python 子项目
@@ -131,6 +132,13 @@ drug-discovery-pipeline/
 }
 ```
 
+### 4.5 种子输入契约 (`variant_input.schema.json`)
+由 `variant_fetcher` 产出。无 `run_id`/`input_hash`，但含数据来源溯源：
+- 标识：`gene_symbol`、`uniprot_accession`、`entry_name`、`protein_name`、`organism{ taxid, name }`
+- 过滤：`filters{ clinical_significance[], reviewed }`
+- 溯源：`source{ uniprot_release, clinvar_version?, retrieved_at, api_url }`
+- 位点列表：`variants[]`，每项含 `position`、`wildtype`、`mutant`、`hgvs_protein`、`feature_id`(VAR_xxxx)、`clinical_significance`、`review_status`、`disease`
+
 ## 5. 模块接口、日志与 Snakemake 协同规范
 
 ### 5.1 共享契约依赖方式
@@ -169,7 +177,22 @@ rule virtual_screening:
         """
 ```
 
+### 5.4 数据接入模块 `variant_fetcher`（已实现）
+定位：流水线最上游，**给出基因 → 自动拉取致病位点**，产出种子输入 `variant_input.json`（即 `target_validation` 的输入）。
+
+- **输入（参数，非文件）**：`--gene`、`--significance`（默认 Pathogenic / Likely pathogenic）、`--reviewed/--no-reviewed`（默认 true，即仅保留有 `ftId` 的 UniProt 已审编位点）、`--organism`（默认 9606 human）。
+- **数据来源**：
+  1. 解析基因 → reviewed accession：`rest.uniprot.org/uniprotkb/search`（`gene_exact:<GENE> AND reviewed:true AND organism_id:<taxid>`）。
+  2. 拉取变异：`www.ebi.ac.uk/proteins/api/variation/<accession>`（含 ClinVar `clinicalSignificances`、`ftId`、`association`）。
+- **过滤规则**：`clinicalSignificances[].type ∈ significance` 且 `ftId != null`（当 `reviewed=true` 时）。
+- **成功/失败**：成功 exit 0 写 `variant_input.json`；失败 exit 1 写 `error.json`（不写 `variant_input.json`）。
+- **可复现性**：UniProt/ClinVar 数据随时间变化，`source.retrieved_at` + `uniprot_release` 记录来源；下游 `input_hash` 应基于落盘文件内容计算，而非「今天的 API」。
+- **独立性**：不依赖 `contracts/` 生成的 Pydantic，用 `jsonschema` 对 SSOT 运行时校验；单独子项目，可独立运行。
+
 ## 6. 分步执行计划 (Step-by-Step Execution Plan for Agent)
+
+- **Step 0: 数据接入模块 variant_fetcher（已完成）**
+  - 从 UniProt/ClinVar 按基因拉取致病位点，产出 `variant_input.json`（详见 §5.4）。
 
 - **Step 1: 项目骨架与契约定义**
   - 创建 Monorepo 目录结构。
