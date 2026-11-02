@@ -1,0 +1,10 @@
+# Conda 环境定义（框架占位）
+# TODO: 固化 Python 版本与核心依赖
+name: drug-discovery-pipeline
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pip
+  - poetry
+  # TODO: 补充 snakemake、pydantic、typer、polars/pandas、jinja2、jq 等

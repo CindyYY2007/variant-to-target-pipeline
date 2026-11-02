@@ -1,0 +1,14 @@
+# Runtime artifacts
+outputs/
+.snakemake/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Generated contract code (regenerate via `make generate-contracts`)
+contracts/python/contracts/models/

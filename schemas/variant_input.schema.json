@@ -1,0 +1,8 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "variant_input.schema.json",
+  "title": "VariantInput",
+  "description": "种子输入契约：流水线的起点（基因突变位点）。不含 run_id/input_hash 等溯源字段。TODO: 定义具体业务字段（如 gene_symbol、hgvs、uniprot_id 等）。",
+  "type": "object",
+  "properties": {}
+}

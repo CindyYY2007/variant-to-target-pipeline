@@ -1,0 +1,18 @@
+[tool.poetry]
+name = "target-validation"
+version = "0.1.0"
+description = "靶点验证模块 (框架占位)"
+authors = ["TODO"]
+packages = [{ include = "target_validation" }]
+
+[tool.poetry.dependencies]
+python = "^3.10"
+typer = "^0.12"
+contracts = { path = "../../contracts/python", develop = true }
+
+[tool.poetry.scripts]
+run-target-validation = "target_validation.cli:app"
+
+[build-system]
+requires = ["poetry-core>=1.8.0"]
+build-backend = "poetry.core.masonry.api"

@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "target_output.schema.json",
+  "title": "TargetOutput",
+  "description": "靶点验证模块的输出 Manifest（继承 base_manifest）。TODO: 定义 parameters/metrics 的强类型字段。",
+  "allOf": [
+    { "$ref": "base_manifest.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "module_name": { "const": "target_validation" },
+        "parameters": {
+          "type": "object",
+          "description": "TODO: 定义强类型参数（如 evidence_threshold）",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "metrics": {
+          "type": "object",
+          "description": "TODO: 定义强类型指标（如 evidence_count）",
+          "properties": {},
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

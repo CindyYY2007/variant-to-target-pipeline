@@ -1,0 +1,94 @@
+# Snakemake 工作流骨架（框架占位）。
+#
+# 约定：
+# - input: 上游模块的 manifest.json（或原始数据文件）。
+# - output: 当前模块的 manifest.json。
+# - log: Snakemake 捕获 stderr 的日志路径。
+# - shell: 调用对应模块的全局 CLI 命令。
+# - 模块失败时 exit(1) 且不生成 manifest.json，Snakemake 据此判定失败。
+
+configfile: "configs/default.yaml"
+
+
+rule all:
+    input:
+        "outputs/reporting/manifest.json"
+
+
+rule target_validation:
+    input:
+        variant="data/variant_input.json"
+    output:
+        manifest="outputs/target_validation/manifest.json"
+    log:
+        "outputs/target_validation/snakemake.log"
+    params:
+        out_dir="outputs/target_validation"
+    shell:
+        """
+        run-target-validation \
+          --input {input.variant} \
+          --output-dir {params.out_dir} \
+          2> {log}
+        """
+
+
+rule structure_modeling:
+    input:
+        target="outputs/target_validation/manifest.json"
+    output:
+        manifest="outputs/structure_modeling/manifest.json"
+    log:
+        "outputs/structure_modeling/snakemake.log"
+    params:
+        out_dir="outputs/structure_modeling"
+    shell:
+        """
+        run-structure-modeling \
+          --input {input.target} \
+          --output-dir {params.out_dir} \
+          2> {log}
+        """
+
+
+# 多输入示例：体现 input_manifests 的 Dict（role -> path）设计
+rule virtual_screening:
+    input:
+        structure="outputs/structure_modeling/manifest.json",
+        library="data/compound_library.sdf"
+    output:
+        manifest="outputs/virtual_screening/manifest.json"
+    log:
+        "outputs/virtual_screening/snakemake.log"
+    params:
+        out_dir="outputs/virtual_screening"
+    shell:
+        """
+        run-virtual-screening \
+          --input-manifest structure={input.structure} \
+          --input-file library={input.library} \
+          --output-dir {params.out_dir} \
+          2> {log}
+        """
+
+
+rule reporting:
+    input:
+        target="outputs/target_validation/manifest.json",
+        structure="outputs/structure_modeling/manifest.json",
+        screening="outputs/virtual_screening/manifest.json"
+    output:
+        manifest="outputs/reporting/manifest.json"
+    log:
+        "outputs/reporting/snakemake.log"
+    params:
+        out_dir="outputs/reporting"
+    shell:
+        """
+        run-reporting \
+          --input-manifest target={input.target} \
+          --input-manifest structure={input.structure} \
+          --input-manifest screening={input.screening} \
+          --output-dir {params.out_dir} \
+          2> {log}
+        """
