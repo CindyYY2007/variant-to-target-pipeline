@@ -20,8 +20,10 @@ def main(
         "--significance",
         help="临床意义过滤，可重复；默认 Pathogenic / Likely pathogenic",
     ),
-    reviewed: bool = typer.Option(
-        True, "--reviewed/--no-reviewed", help="仅保留 UniProt 已审编位点（有 ftId）"
+    include_unreviewed: bool = typer.Option(
+        False,
+        "--include-unreviewed",
+        help="同时纳入 UniProt 未审编位点（无 ftId）；默认仅保留已审编位点",
     ),
     organism: int = typer.Option(
         9606, "--organism", help="物种 taxid，默认 9606 (human)"
@@ -34,6 +36,7 @@ def main(
 ) -> None:
     """从 UniProt/ClinVar 按基因拉取致病位点，产出种子输入 variant_input.json。"""
     sig = significance or fetcher.DEFAULT_SIGNIFICANCE
+    reviewed = not include_unreviewed
     out_dir = Path(output_dir)
     try:
         out_path = fetcher.run(

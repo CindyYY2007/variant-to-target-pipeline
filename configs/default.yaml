@@ -5,7 +5,7 @@ variant_fetcher:
   gene: "KRT14"
   organism: 9606
   significance: ["Pathogenic", "Likely pathogenic"]
-  reviewed: true
+  include_unreviewed: false
 target: {}
 structure: {}
 screening: {}

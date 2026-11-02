@@ -7,4 +7,5 @@ dependencies:
   - python=3.10
   - pip
   - poetry
+  - click<8.2  # typer 0.12.x 与 click>=8.2 不兼容（make_metavar / 布尔次级 flag）
   # TODO: 补充 snakemake、pydantic、typer、polars/pandas、jinja2、jq 等

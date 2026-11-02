@@ -63,13 +63,13 @@
   "definitions": {
     "variant": {
       "type": "object",
-      "required": ["position", "clinical_significance", "feature_id"],
+      "required": ["position", "clinical_significance"],
       "properties": {
         "position": { "type": "integer", "description": "蛋白序列位置（1-based）" },
         "wildtype": { "type": "string", "description": "参考氨基酸，复杂变异可为空" },
         "mutant": { "type": "string", "description": "变异氨基酸（或 del/ins 等）" },
         "hgvs_protein": { "type": "string", "description": "HGVS 蛋白表示，如 p.Lys116Asn" },
-        "feature_id": { "type": "string", "description": "UniProt 特征编号，如 VAR_010438" },
+        "feature_id": { "type": "string", "description": "UniProt 特征编号（如 VAR_010438）；仅 UniProt 已审编位点有，未审编位点无此字段" },
         "clinical_significance": { "type": "string", "description": "ClinVar 临床意义，如 Pathogenic" },
         "review_status": { "type": "string", "description": "ClinVar 审评状态" },
         "disease": { "type": "string", "description": "关联疾病名称" }

@@ -180,7 +180,7 @@ rule virtual_screening:
 ### 5.4 数据接入模块 `variant_fetcher`（已实现）
 定位：流水线最上游，**给出基因 → 自动拉取致病位点**，产出种子输入 `variant_input.json`（即 `target_validation` 的输入）。
 
-- **输入（参数，非文件）**：`--gene`、`--significance`（默认 Pathogenic / Likely pathogenic）、`--reviewed/--no-reviewed`（默认 true，即仅保留有 `ftId` 的 UniProt 已审编位点）、`--organism`（默认 9606 human）。
+- **输入（参数，非文件）**：`--gene`、`--significance`（默认 Pathogenic / Likely pathogenic）、`--include-unreviewed`（默认 false，即仅保留有 `ftId` 的 UniProt 已审编位点）、`--organism`（默认 9606 human）。
 - **数据来源**：
   1. 解析基因 → reviewed accession：`rest.uniprot.org/uniprotkb/search`（`gene_exact:<GENE> AND reviewed:true AND organism_id:<taxid>`）。
   2. 拉取变异：`www.ebi.ac.uk/proteins/api/variation/<accession>`（含 ClinVar `clinicalSignificances`、`ftId`、`association`）。
@@ -188,6 +188,7 @@ rule virtual_screening:
 - **成功/失败**：成功 exit 0 写 `variant_input.json`；失败 exit 1 写 `error.json`（不写 `variant_input.json`）。
 - **可复现性**：UniProt/ClinVar 数据随时间变化，`source.retrieved_at` + `uniprot_release` 记录来源；下游 `input_hash` 应基于落盘文件内容计算，而非「今天的 API」。
 - **独立性**：不依赖 `contracts/` 生成的 Pydantic，用 `jsonschema` 对 SSOT 运行时校验；单独子项目，可独立运行。
+- **依赖注意**：Typer 0.12.x 与 Click ≥8.2 不兼容（`--help` 的 `make_metavar`、布尔次级 flag 均报错），故在 `pyproject.toml` 中约束 `click>=8.0,<8.2`。
 
 ## 6. 分步执行计划 (Step-by-Step Execution Plan for Agent)
 

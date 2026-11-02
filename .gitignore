@@ -8,6 +8,7 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+.projectvenv/
 .pytest_cache/
 
 # Generated contract code (regenerate via `make generate-contracts`)

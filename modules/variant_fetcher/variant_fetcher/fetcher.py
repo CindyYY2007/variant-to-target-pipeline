@@ -120,9 +120,10 @@ def filter_variants(
         sigs = list(dict.fromkeys(c.get("type") for c in matched))
         rec: Dict[str, Any] = {
             "position": int(f["begin"]),
-            "feature_id": ft_id,
             "clinical_significance": "/".join(sigs),
         }
+        if ft_id:
+            rec["feature_id"] = ft_id
 
         wildtype = f.get("wildType") or ""
         mutant = f.get("mutatedType") or f.get("alternativeSequence") or ""
