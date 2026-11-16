@@ -7,6 +7,8 @@
   "required": [
     "gene_symbol",
     "uniprot_accession",
+    "sequence",
+    "sequence_length",
     "organism",
     "filters",
     "source",
@@ -15,6 +17,8 @@
   "properties": {
     "gene_symbol": { "type": "string", "description": "基因符号，如 KRT14" },
     "uniprot_accession": { "type": "string", "description": "UniProt 主 accession，如 P02533" },
+    "sequence": { "type": "string", "description": "参考（canonical isoform）蛋白质氨基酸序列，来自 UniProtKB sequence.value；供下游 structure_modeling 做结构坐标映射/补全建模/野生型校验" },
+    "sequence_length": { "type": "integer", "description": "序列长度，来自 UniProtKB sequence.length；用于与 sequence 长度交叉校验" },
     "entry_name": { "type": "string", "description": "UniProt entry name，如 K1C14_HUMAN" },
     "protein_name": { "type": "string" },
     "organism": {

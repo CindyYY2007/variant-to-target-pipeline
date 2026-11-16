@@ -135,6 +135,7 @@ drug-discovery-pipeline/
 ### 4.5 种子输入契约 (`variant_input.schema.json`)
 由 `variant_fetcher` 产出。无 `run_id`/`input_hash`，但含数据来源溯源：
 - 标识：`gene_symbol`、`uniprot_accession`、`entry_name`、`protein_name`、`organism{ taxid, name }`
+- 序列：`sequence`（canonical 氨基酸序列，来自 UniProtKB sequence.value）、`sequence_length`（与 sequence 长度交叉校验）；供下游 `structure_modeling` 做结构坐标映射/补全建模/野生型校验
 - 过滤：`filters{ clinical_significance[], reviewed }`
 - 溯源：`source{ uniprot_release, clinvar_version?, retrieved_at, api_url }`
 - 位点列表：`variants[]`，每项含 `position`、`wildtype`、`mutant`、`hgvs_protein`、`feature_id`(VAR_xxxx)、`clinical_significance`、`review_status`、`disease`

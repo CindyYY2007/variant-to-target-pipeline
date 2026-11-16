@@ -60,7 +60,7 @@ def resolve_accession(
         UNIPROT_SEARCH_URL,
         params={
             "query": query,
-            "fields": "accession,id,gene_names,organism_name",
+            "fields": "accession,id,gene_names,organism_name,sequence",
             "format": "json",
         },
         timeout=30,
@@ -205,6 +205,12 @@ def run(
     entry, uniprot_release = resolve_accession(gene, organism_id, reviewed)
     accession = entry["primaryAccession"]
 
+    seq_info = entry.get("sequence") or {}
+    sequence = seq_info.get("value")
+    sequence_length = seq_info.get("length")
+    if not sequence:
+        raise FetcherError(f"未从 UniProt 获取到 {accession} 的序列（sequence）")
+
     payload = fetch_variations(accession)
     variants = filter_variants(payload.get("features", []), significance, reviewed)
 
@@ -212,6 +218,8 @@ def run(
     data: Dict[str, Any] = {
         "gene_symbol": gene,
         "uniprot_accession": accession,
+        "sequence": sequence,
+        "sequence_length": sequence_length,
         "entry_name": entry.get("uniProtkbId"),
         "protein_name": payload.get("proteinName"),
         "organism": {
