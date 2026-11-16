@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "structure_modeling_output.schema.json",
+  "title": "StructureModelingOutput",
+  "description": "structure_modeling 模块的输出 Manifest（继承 base_manifest）。覆盖 parameters/metrics/outputs 为强类型。",
+  "allOf": [
+    { "$ref": "base_manifest.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "module_name": { "const": "structure_modeling" },
+        "parameters": {
+          "type": "object",
+          "required": ["structure_source", "scoring_engine"],
+          "properties": {
+            "structure_source": { "enum": ["alphafold_db", "pdb", "local_fold"] },
+            "structure_id": { "type": "string" },
+            "scoring_engine": { "enum": ["foldx", "mcsd", "duet", "rosetta_cartesian_ddg"] },
+            "engine_version": { "type": "string" },
+            "plddt_threshold": { "type": "integer", "description": "AlphaFold 置信度阈值；整数，避免 input_hash 中浮点" },
+            "neighbor_distance_angstrom": { "type": "integer", "description": "局部扰动半径；整数，避免浮点" }
+          },
+          "additionalProperties": false
+        },
+        "metrics": {
+          "type": "object",
+          "required": ["n_variants_total", "n_variants_scored"],
+          "properties": {
+            "n_variants_total": { "type": "integer" },
+            "n_variants_scored": { "type": "integer" },
+            "n_unmapped": { "type": "integer" },
+            "n_low_confidence": { "type": "integer" },
+            "n_wildtype_mismatch": { "type": "integer" }
+          },
+          "additionalProperties": false
+        },
+        "outputs": {
+          "type": "object",
+          "required": ["structure", "scores"],
+          "properties": {
+            "structure": { "type": "string", "description": "落盘的 WT 结构文件相对路径（相对 manifest 所在目录）" },
+            "scores": { "type": "string", "description": "逐突变分数文件相对路径（structure_effect_scores 数据产物）" }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

@@ -53,18 +53,26 @@ rule target_validation:
 
 rule structure_modeling:
     input:
-        target="outputs/target_validation/manifest.json"
+        variant="outputs/variant_fetcher/variant_input.json"
     output:
         manifest="outputs/structure_modeling/manifest.json"
     log:
         "outputs/structure_modeling/snakemake.log"
     params:
-        out_dir="outputs/structure_modeling"
+        out_dir="outputs/structure_modeling",
+        structure_source=config["structure"]["structure_source"],
+        scoring_engine=config["structure"]["scoring_engine"],
+        plddt_threshold=config["structure"]["plddt_threshold"],
+        neighbor_distance=config["structure"]["neighbor_distance"]
     shell:
         """
         run-structure-modeling \
-          --input {input.target} \
+          --input {input.variant} \
           --output-dir {params.out_dir} \
+          --structure-source {params.structure_source} \
+          --scoring-engine {params.scoring_engine} \
+          --plddt-threshold {params.plddt_threshold} \
+          --neighbor-distance {params.neighbor_distance} \
           2> {log}
         """
 

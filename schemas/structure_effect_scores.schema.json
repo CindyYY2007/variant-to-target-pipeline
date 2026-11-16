@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "structure_effect_scores.schema.json",
+  "title": "StructureEffectScores",
+  "description": "structure_modeling 产出的逐突变结构影响分数（数据产物，非 Manifest，无 run_id/input_hash）。",
+  "type": "object",
+  "required": ["structure_id", "structure_source", "engine", "engine_version", "variant_scores"],
+  "properties": {
+    "structure_id": { "type": "string" },
+    "structure_source": { "enum": ["alphafold_db", "pdb", "local_fold"] },
+    "engine": { "type": "string" },
+    "engine_version": { "type": "string" },
+    "variant_scores": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/variant_score" }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "variant_score": {
+      "type": "object",
+      "required": ["position", "wildtype", "mutant", "ddg", "confidence"],
+      "properties": {
+        "position": { "type": "integer" },
+        "wildtype": { "type": "string" },
+        "mutant": { "type": "string" },
+        "feature_id": { "type": "string" },
+        "hgvs_protein": { "type": "string" },
+        "ddg": { "type": ["number", "null"], "description": "ΔΔG (kcal/mol)；正值 = 去稳定；未覆盖/未打分时为 null" },
+        "ddg_unit": { "type": "string" },
+        "confidence": {
+          "type": "object",
+          "required": ["covered", "wildtype_match", "in_disordered_region"],
+          "properties": {
+            "plddt": { "type": ["number", "null"] },
+            "covered": { "type": "boolean", "description": "突变残基是否在结构中被解析" },
+            "wildtype_match": { "type": ["boolean", "null"], "description": "结构残基与 variant.wildtype 是否一致；wildtype 缺失时为 null" },
+            "in_disordered_region": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

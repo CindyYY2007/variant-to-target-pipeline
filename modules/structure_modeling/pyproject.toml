@@ -1,13 +1,15 @@
 [tool.poetry]
 name = "structure-modeling"
 version = "0.1.0"
-description = "结构建模模块 (框架占位)"
+description = "结构建模模块：取 WT 结构 + 逐突变局部结构影响预测（ΔΔG）"
 authors = ["TODO"]
 packages = [{ include = "structure_modeling" }]
 
 [tool.poetry.dependencies]
 python = "^3.10"
 typer = "^0.12"
+biopython = "^1.83"
+requests = "^2.31"
 contracts = { path = "../../contracts/python", develop = true }
 
 [tool.poetry.scripts]

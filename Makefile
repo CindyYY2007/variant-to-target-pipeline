@@ -7,7 +7,7 @@ help: ## 显示可用目标
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | sort
 
 generate-contracts: ## 从 schemas/ 生成 Pydantic 代码到 contracts/python/contracts/models
-	datamodel-code-generator \
+	$(PYTHON) -m datamodel_code_generator \
 	  --input schemas/ \
 	  --input-file-type jsonschema \
 	  --output contracts/python/contracts/models
