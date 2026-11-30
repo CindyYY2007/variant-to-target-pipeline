@@ -11,12 +11,34 @@ FoldX BuildModel 工作流：
 
 from __future__ import annotations
 
+import os
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, List, Optional, Protocol, Sequence
 
 from .mapper import MappedVariant
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+FOLDX_LOCAL_DIR = PROJECT_ROOT / "bin" / "foldx"
+FOLDX_LOCAL_BINARY = FOLDX_LOCAL_DIR / "foldx"
+
+
+def resolve_foldx_binary(explicit: str = "foldx") -> str:
+    """解析 FoldX 二进制路径。
+
+    优先级：CLI 显式 ``--foldx-binary`` → 环境变量 ``FOLDX_BINARY`` → ``bin/foldx/foldx``
+    → 默认 ``"foldx"``（交由 PATH 解析）。FoldX 为学术许可二进制，下载/接入见
+    ``bin/foldx/README.md``。
+    """
+    if explicit and explicit != "foldx":
+        return explicit
+    env = os.environ.get("FOLDX_BINARY")
+    if env:
+        return env
+    if FOLDX_LOCAL_BINARY.exists():
+        return str(FOLDX_LOCAL_BINARY)
+    return explicit
 
 
 class ScorerError(RuntimeError):
@@ -105,7 +127,14 @@ class FoldXScorer:
         return subprocess.run(cmd, capture_output=True, text=True)
 
     def _run(self, cmd: List[str]) -> None:
-        proc = self._runner(cmd)
+        try:
+            proc = self._runner(cmd)
+        except FileNotFoundError as exc:
+            raise ScorerError(
+                f"未找到 FoldX 二进制（{self.binary}）。请下载 FoldX（连同 rotabase.txt）放入 "
+                f"bin/foldx/，或设置环境变量 FOLDX_BINARY 指向可执行文件。详见 bin/foldx/README.md。"
+                f"原始错误：{exc}"
+            ) from exc
         if proc.returncode != 0:
             raise ScorerError(f"foldx 失败 ({proc.returncode}): {' '.join(cmd)}\n{proc.stderr}")
 
@@ -174,5 +203,5 @@ class FoldXScorer:
 
 def build_scorer(engine: str, binary: str = "foldx", neighbor_distance: int = 8) -> Scorer:
     if engine == "foldx":
-        return FoldXScorer(binary=binary, neighbor_distance=neighbor_distance)
+        return FoldXScorer(binary=resolve_foldx_binary(binary), neighbor_distance=neighbor_distance)
     raise ScorerError(f"打分引擎 {engine!r} 尚未实现（当前仅支持 foldx）")

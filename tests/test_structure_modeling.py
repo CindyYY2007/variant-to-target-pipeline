@@ -132,6 +132,38 @@ def test_build_scorer_unsupported():
         scorer.build_scorer("mcsd")
 
 
+def test_resolve_foldx_binary_explicit():
+    assert scorer.resolve_foldx_binary("/opt/foldx/foldx") == "/opt/foldx/foldx"
+
+
+def test_resolve_foldx_binary_env(monkeypatch):
+    monkeypatch.setenv("FOLDX_BINARY", "/env/foldx")
+    assert scorer.resolve_foldx_binary("foldx") == "/env/foldx"
+
+
+def test_resolve_foldx_binary_local(tmp_path, monkeypatch):
+    monkeypatch.delenv("FOLDX_BINARY", raising=False)
+    fake = tmp_path / "foldx"
+    fake.write_text("", encoding="utf-8")
+    monkeypatch.setattr(scorer, "FOLDX_LOCAL_BINARY", fake)
+    assert scorer.resolve_foldx_binary("foldx") == str(fake)
+
+
+def test_resolve_foldx_binary_fallback(tmp_path, monkeypatch):
+    monkeypatch.delenv("FOLDX_BINARY", raising=False)
+    monkeypatch.setattr(scorer, "FOLDX_LOCAL_BINARY", tmp_path / "nonexistent")
+    assert scorer.resolve_foldx_binary("foldx") == "foldx"
+
+
+def test_foldx_missing_binary_clear_error():
+    def raising_runner(cmd):
+        raise FileNotFoundError("foldx")
+
+    s = scorer.FoldXScorer(binary="foldx", runner=raising_runner)
+    with pytest.raises(scorer.ScorerError, match="未找到 FoldX"):
+        s._run(["foldx", "--command=RepairPDB"])
+
+
 # --- pipeline 端到端 + 契约校验 ---
 
 

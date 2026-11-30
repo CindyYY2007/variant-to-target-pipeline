@@ -2,6 +2,10 @@
 outputs/
 .snakemake/
 
+# FoldX binary (licensed, not committed)
+bin/foldx/foldx
+bin/foldx/rotabase.txt
+
 # Python
 __pycache__/
 *.py[cod]
