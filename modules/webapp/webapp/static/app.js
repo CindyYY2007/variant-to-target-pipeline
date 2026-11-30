@@ -1,0 +1,212 @@
+const STATUS_LABEL = {
+  done: "完成",
+  running: "运行中",
+  failed: "失败",
+  pending: "待运行",
+  not_implemented: "未实现",
+};
+const STATUS_ICON = {
+  done: "✅",
+  running: "⏳",
+  failed: "❌",
+  pending: "○",
+  not_implemented: "⬜",
+};
+
+let prevRunning = null;
+
+function label(s) {
+  return STATUS_LABEL[s] || s;
+}
+
+function renderStages(stages) {
+  const container = document.getElementById("stages");
+  container.innerHTML = "";
+  stages.forEach((s) => {
+    const el = document.createElement("div");
+    el.className = "stage stage-" + s.status;
+    const icon = STATUS_ICON[s.status] || "○";
+    el.innerHTML =
+      '<span class="icon">' + icon + "</span>" +
+      '<span class="name">' + s.name + "</span>" +
+      '<span class="status-label">' + label(s.status) + "</span>";
+    container.appendChild(el);
+  });
+}
+
+function renderSummary(summary, stages) {
+  const el = document.getElementById("summary");
+  if (!summary || !summary.gene || !summary.done_stages || !summary.done_stages.length) {
+    el.className = "summary empty-summary";
+    el.textContent = "当前 outputs 下暂无已完成内容";
+    return;
+  }
+  el.className = "summary";
+  const nameOf = {};
+  stages.forEach((s) => {
+    nameOf[s.id] = s.name;
+  });
+  const doneNames = summary.done_stages.map((id) => nameOf[id] || id);
+  el.innerHTML =
+    '<span class="done-tag">已完成</span> 基因 <strong>' +
+    summary.gene +
+    "</strong> —— 阶段：" +
+    doneNames.map((n) => '<span class="chip">' + n + " ✅</span>").join(" ");
+}
+
+async function pollStatus() {
+  const resp = await fetch("/api/status");
+  const data = await resp.json();
+  renderStages(data.stages);
+  renderSummary(data.summary, data.stages);
+  const hint = document.getElementById("job-hint");
+  if (data.job.running) {
+    hint.textContent = "运行中（基因：" + data.job.gene + "）";
+  } else if (data.job.gene) {
+    hint.textContent = "上次运行基因：" + data.job.gene;
+  } else {
+    hint.textContent = "";
+  }
+  return data.job.running;
+}
+
+async function loadResults() {
+  const resp = await fetch("/api/results");
+  const data = await resp.json();
+  renderVariant(data.variant_input);
+  renderScores(data.scores);
+  renderErrors(data.variant_error, data.structure_error);
+}
+
+function renderVariant(vi) {
+  const section = document.getElementById("variant-section");
+  if (!vi) {
+    section.classList.add("hidden");
+    return;
+  }
+  section.classList.remove("hidden");
+  document.getElementById("variant-meta").innerHTML =
+    "<span>基因：" + (vi.gene_symbol || "") + "</span> · " +
+    "<span>UniProt：" + (vi.uniprot_accession || "") + "</span> · " +
+    "<span>蛋白：" + (vi.protein_name || "") + "</span> · " +
+    "<span>长度：" + (vi.sequence_length || "") + "</span>";
+
+  const rows = (vi.variants || [])
+    .map(
+      (v) =>
+        "<tr><td>" + (v.position ?? "") + "</td>" +
+        "<td>" + (v.wildtype ?? "") + "</td>" +
+        "<td>" + (v.mutant ?? "") + "</td>" +
+        "<td>" + (v.hgvs_protein ?? "") + "</td>" +
+        "<td>" + (v.clinical_significance ?? "") + "</td>" +
+        "<td>" + (v.disease ?? "") + "</td></tr>"
+    )
+    .join("");
+  document.getElementById("variant-table").innerHTML =
+    "<thead><tr><th>位置</th><th>野生</th><th>突变</th><th>HGVS</th><th>临床意义</th><th>疾病</th></tr></thead><tbody>" +
+    rows +
+    "</tbody>";
+}
+
+function renderScores(scores) {
+  const section = document.getElementById("score-section");
+  if (!scores) {
+    section.classList.add("hidden");
+    return;
+  }
+  section.classList.remove("hidden");
+  document.getElementById("score-meta").innerHTML =
+    "<span>结构：" + (scores.structure_id || "") + "</span> · " +
+    "<span>来源：" + (scores.structure_source || "") + "</span> · " +
+    "<span>引擎：" + (scores.engine || "") + "</span>";
+
+  const rows = (scores.variant_scores || [])
+    .map((s) => {
+      const c = s.confidence || {};
+      const flags = [];
+      if (!c.covered) flags.push("未覆盖");
+      if (c.wildtype_match === false) flags.push("野生型不匹配");
+      if (c.in_disordered_region) flags.push("无序区");
+      const ddg = s.ddg === null || s.ddg === undefined ? "—" : Number(s.ddg).toFixed(2);
+      return (
+        "<tr><td>" + s.position + "</td>" +
+        "<td>" + (s.wildtype ?? "") + "</td>" +
+        "<td>" + (s.mutant ?? "") + "</td>" +
+        "<td>" + ddg + "</td>" +
+        "<td>" + (flags.join(", ") || "—") + "</td></tr>"
+      );
+    })
+    .join("");
+  document.getElementById("score-table").innerHTML =
+    "<thead><tr><th>位置</th><th>野生</th><th>突变</th><th>ΔΔG (kcal/mol)</th><th>标记</th></tr></thead><tbody>" +
+    rows +
+    "</tbody>";
+}
+
+function renderErrors(verr, serr) {
+  const section = document.getElementById("error-section");
+  const msgs = [];
+  if (verr) msgs.push("[变异拉取] " + verr.error_message);
+  if (serr) msgs.push("[结构建模] " + serr.error_message);
+  if (!msgs.length) {
+    section.classList.add("hidden");
+    return;
+  }
+  section.classList.remove("hidden");
+  document.getElementById("error-text").textContent = msgs.join("\n");
+}
+
+document.getElementById("run-btn").addEventListener("click", async () => {
+  const gene = document.getElementById("gene").value.trim();
+  if (!gene) {
+    alert("请输入基因名");
+    return;
+  }
+  const resp = await fetch("/api/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ gene: gene }),
+  });
+  if (resp.status === 409) {
+    alert("已有任务在运行，请稍候");
+    return;
+  }
+  if (!resp.ok) {
+    alert("启动失败");
+    return;
+  }
+});
+
+document.getElementById("clear-btn").addEventListener("click", async () => {
+  if (!confirm("确定清空 outputs/ 下的所有产物吗？")) {
+    return;
+  }
+  const resp = await fetch("/api/clear", { method: "POST" });
+  if (resp.status === 409) {
+    alert("任务运行中，无法清空");
+    return;
+  }
+  if (!resp.ok) {
+    alert("清空失败");
+    return;
+  }
+  prevRunning = null;
+  await tick();
+});
+
+async function tick() {
+  try {
+    const running = await pollStatus();
+    if (prevRunning === null) {
+      await loadResults(); // 首次加载
+    } else if (prevRunning && !running) {
+      await loadResults(); // 运行刚结束
+    }
+    prevRunning = running;
+  } catch (e) {
+    /* 忽略偶发网络错误 */
+  }
+}
+
+tick();
+setInterval(tick, 1000);

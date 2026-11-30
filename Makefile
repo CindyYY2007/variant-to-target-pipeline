@@ -19,6 +19,7 @@ install: ## 安装共享契约包与各模块（可编辑模式）
 	$(PYTHON) -m pip install -e modules/structure_modeling
 	$(PYTHON) -m pip install -e modules/virtual_screening
 	$(PYTHON) -m pip install -e modules/reporting
+	$(PYTHON) -m pip install -e modules/webapp
 
 test: ## 运行测试
 	pytest

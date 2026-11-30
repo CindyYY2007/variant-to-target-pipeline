@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>药物发现流水线控制台</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <h1>药物发现流水线控制台</h1>
+    <p class="subtitle">基因突变 → 药物靶点筛选</p>
+  </header>
+
+  <section class="input-panel">
+    <label for="gene">基因名</label>
+    <input id="gene" type="text" placeholder="例如 KRT14" autocomplete="off" />
+    <button id="run-btn">运行</button>
+    <button id="clear-btn" class="danger">清空 outputs</button>
+    <span id="job-hint" class="hint"></span>
+  </section>
+
+  <section class="summary-wrap">
+    <div id="summary" class="summary"></div>
+  </section>
+
+  <section class="pipeline">
+    <div id="stages" class="stages"></div>
+  </section>
+
+  <section id="results">
+    <div id="variant-section" class="card hidden">
+      <h2>致病突变列表</h2>
+      <div id="variant-meta" class="meta"></div>
+      <div class="table-wrap"><table id="variant-table"></table></div>
+    </div>
+    <div id="score-section" class="card hidden">
+      <h2>结构影响（ΔΔG）</h2>
+      <div id="score-meta" class="meta"></div>
+      <div class="table-wrap"><table id="score-table"></table></div>
+    </div>
+    <div id="error-section" class="card hidden">
+      <h2>错误信息</h2>
+      <pre id="error-text"></pre>
+    </div>
+  </section>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
