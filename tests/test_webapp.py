@@ -97,14 +97,13 @@ def test_api_status_returns_five_stages():
     ids = [s["id"] for s in data["stages"]]
     assert ids == [
         "variant_fetcher",
-        "target_validation",
         "structure_modeling",
+        "target_validation",
         "virtual_screening",
         "reporting",
     ]
     # 未实现阶段标灰
     by_id = {s["id"]: s for s in data["stages"]}
-    assert by_id["target_validation"]["status"] == "not_implemented"
     assert by_id["virtual_screening"]["status"] == "not_implemented"
     assert by_id["reporting"]["status"] == "not_implemented"
 
@@ -118,8 +117,11 @@ def test_api_results_shape():
         "variant_input",
         "scores",
         "structure_manifest",
+        "ranked",
+        "target_manifest",
         "variant_error",
         "structure_error",
+        "target_error",
     }
 
 

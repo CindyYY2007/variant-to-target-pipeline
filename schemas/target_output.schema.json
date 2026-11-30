@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "target_output.schema.json",
   "title": "TargetOutput",
-  "description": "靶点验证模块的输出 Manifest（继承 base_manifest）。TODO: 定义 parameters/metrics 的强类型字段。",
+  "description": "target_validation 模块（初筛）的输出 Manifest（继承 base_manifest）。按局部 ΔΔG 分数筛选并排序变异。",
   "allOf": [
     { "$ref": "base_manifest.schema.json" },
     {
@@ -11,14 +11,33 @@
         "module_name": { "const": "target_validation" },
         "parameters": {
           "type": "object",
-          "description": "TODO: 定义强类型参数（如 evidence_threshold）",
-          "properties": {},
+          "required": ["ddg_threshold", "impact_direction"],
+          "properties": {
+            "ddg_threshold": { "type": "string", "description": "ΔΔG 阈值 (kcal/mol)；字符串表示，避免 input_hash 浮点" },
+            "impact_direction": { "enum": ["destabilizing", "both"], "description": "destabilizing=只筛去稳定；both=去稳定+过稳定都关注" }
+          },
           "additionalProperties": false
         },
         "metrics": {
           "type": "object",
-          "description": "TODO: 定义强类型指标（如 evidence_count）",
-          "properties": {},
+          "required": ["n_variants_total", "n_scored", "n_selected"],
+          "properties": {
+            "n_variants_total": { "type": "integer" },
+            "n_scored": { "type": "integer", "description": "有 ΔΔG 分数的变异数" },
+            "n_selected": { "type": "integer", "description": "入选短名单的变异数（去稳定 + 方向为 both 时的过稳定）" },
+            "n_destabilizing": { "type": "integer" },
+            "n_stabilizing": { "type": "integer" },
+            "n_neutral": { "type": "integer" },
+            "n_unscored": { "type": "integer" }
+          },
+          "additionalProperties": false
+        },
+        "outputs": {
+          "type": "object",
+          "required": ["ranked"],
+          "properties": {
+            "ranked": { "type": "string", "description": "排序后的变异清单相对路径（prioritized_variants 数据产物）" }
+          },
           "additionalProperties": false
         }
       }

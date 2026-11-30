@@ -1,0 +1,47 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "prioritized_variants.schema.json",
+  "title": "PrioritizedVariants",
+  "description": "target_validation 初筛产出的排序变异清单（数据产物，非 Manifest，无 run_id/input_hash）。",
+  "type": "object",
+  "required": ["gene_symbol", "uniprot_accession", "ddg_threshold", "impact_direction", "ranked_variants"],
+  "properties": {
+    "gene_symbol": { "type": "string" },
+    "uniprot_accession": { "type": "string" },
+    "ddg_threshold": { "type": "string" },
+    "impact_direction": { "enum": ["destabilizing", "both"] },
+    "ranked_variants": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/ranked_variant" }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "ranked_variant": {
+      "type": "object",
+      "required": ["position", "wildtype", "mutant", "impact_class", "rank"],
+      "properties": {
+        "position": { "type": "integer" },
+        "wildtype": { "type": "string" },
+        "mutant": { "type": "string" },
+        "feature_id": { "type": "string" },
+        "hgvs_protein": { "type": "string" },
+        "ddg": { "type": ["number", "null"], "description": "ΔΔG (kcal/mol)；未打分时为 null" },
+        "ddg_unit": { "type": "string" },
+        "impact_class": { "enum": ["destabilizing", "stabilizing", "neutral", "unscored"] },
+        "rank": { "type": "integer", "description": "排序后的名次，1 起" },
+        "confidence": {
+          "type": "object",
+          "properties": {
+            "plddt": { "type": ["number", "null"] },
+            "covered": { "type": "boolean" },
+            "wildtype_match": { "type": ["boolean", "null"] },
+            "in_disordered_region": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

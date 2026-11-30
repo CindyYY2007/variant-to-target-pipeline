@@ -12,6 +12,7 @@ from .status import DEFAULT_OUTPUTS
 
 VARIANT_DIR = "variant_fetcher"
 STRUCTURE_DIR = "structure_modeling"
+TARGET_DIR = "target_validation"
 
 # 与 configs/default.yaml 的 structure 段保持一致
 STRUCTURE_DEFAULTS = {
@@ -20,6 +21,12 @@ STRUCTURE_DEFAULTS = {
     "plddt_threshold": "50",
     "neighbor_distance": "8",
     "foldx_binary": "foldx",
+}
+
+# 与 configs/default.yaml 的 target 段保持一致
+TARGET_DEFAULTS = {
+    "ddg_threshold": "1.5",
+    "impact_direction": "both",
 }
 
 
@@ -54,6 +61,24 @@ def run_structure_modeling(outputs_root: Path = DEFAULT_OUTPUTS) -> int:
             "--plddt-threshold", STRUCTURE_DEFAULTS["plddt_threshold"],
             "--neighbor-distance", STRUCTURE_DEFAULTS["neighbor_distance"],
             "--foldx-binary", STRUCTURE_DEFAULTS["foldx_binary"],
+        ],
+        out / "webapp.log",
+    )
+
+
+def run_target_validation(outputs_root: Path = DEFAULT_OUTPUTS) -> int:
+    """触发 target_validation CLI（消费 variant_input.json + scores.json），返回退出码。"""
+    out = outputs_root / TARGET_DIR
+    variant_input = outputs_root / VARIANT_DIR / "variant_input.json"
+    scores = outputs_root / STRUCTURE_DIR / "scores.json"
+    return _run(
+        [
+            "run-target-validation",
+            "--input", str(variant_input),
+            "--scores", str(scores),
+            "--output-dir", str(out),
+            "--ddg-threshold", TARGET_DEFAULTS["ddg_threshold"],
+            "--impact-direction", TARGET_DEFAULTS["impact_direction"],
         ],
         out / "webapp.log",
     )

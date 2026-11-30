@@ -75,7 +75,8 @@ async function loadResults() {
   const data = await resp.json();
   renderVariant(data.variant_input);
   renderScores(data.scores);
-  renderErrors(data.variant_error, data.structure_error);
+  renderRanked(data.ranked);
+  renderErrors(data.variant_error, data.structure_error, data.target_error);
 }
 
 function renderVariant(vi) {
@@ -143,11 +144,51 @@ function renderScores(scores) {
     "</tbody>";
 }
 
-function renderErrors(verr, serr) {
+const IMPACT_LABEL = {
+  destabilizing: "去稳定",
+  stabilizing: "过稳定",
+  neutral: "中性",
+  unscored: "无分数",
+};
+
+function renderRanked(ranked) {
+  const section = document.getElementById("ranked-section");
+  if (!ranked) {
+    section.classList.add("hidden");
+    return;
+  }
+  section.classList.remove("hidden");
+  document.getElementById("ranked-meta").innerHTML =
+    "<span>基因：" + (ranked.gene_symbol || "") + "</span> · " +
+    "<span>阈值：" + (ranked.ddg_threshold || "") + " kcal/mol</span> · " +
+    "<span>方向：" + (ranked.impact_direction || "") + "</span>";
+
+  const rows = (ranked.ranked_variants || [])
+    .map((r) => {
+      const ddg = r.ddg === null || r.ddg === undefined ? "—" : Number(r.ddg).toFixed(2);
+      return (
+        "<tr><td>" + r.rank + "</td>" +
+        "<td>" + r.position + "</td>" +
+        "<td>" + (r.wildtype ?? "") + "</td>" +
+        "<td>" + (r.mutant ?? "") + "</td>" +
+        "<td>" + (r.hgvs_protein ?? "") + "</td>" +
+        "<td>" + ddg + "</td>" +
+        "<td>" + (IMPACT_LABEL[r.impact_class] || r.impact_class) + "</td></tr>"
+      );
+    })
+    .join("");
+  document.getElementById("ranked-table").innerHTML =
+    "<thead><tr><th>名次</th><th>位置</th><th>野生</th><th>突变</th><th>HGVS</th><th>ΔΔG</th><th>分类</th></tr></thead><tbody>" +
+    rows +
+    "</tbody>";
+}
+
+function renderErrors(verr, serr, terr) {
   const section = document.getElementById("error-section");
   const msgs = [];
   if (verr) msgs.push("[变异拉取] " + verr.error_message);
   if (serr) msgs.push("[结构建模] " + serr.error_message);
+  if (terr) msgs.push("[靶点验证] " + terr.error_message);
   if (!msgs.length) {
     section.classList.add("hidden");
     return;

@@ -33,24 +33,6 @@ rule variant_fetcher:
         """
 
 
-rule target_validation:
-    input:
-        variant="outputs/variant_fetcher/variant_input.json"
-    output:
-        manifest="outputs/target_validation/manifest.json"
-    log:
-        "outputs/target_validation/snakemake.log"
-    params:
-        out_dir="outputs/target_validation"
-    shell:
-        """
-        run-target-validation \
-          --input {input.variant} \
-          --output-dir {params.out_dir} \
-          2> {log}
-        """
-
-
 rule structure_modeling:
     input:
         variant="outputs/variant_fetcher/variant_input.json"
@@ -73,6 +55,30 @@ rule structure_modeling:
           --scoring-engine {params.scoring_engine} \
           --plddt-threshold {params.plddt_threshold} \
           --neighbor-distance {params.neighbor_distance} \
+          2> {log}
+        """
+
+
+rule target_validation:
+    input:
+        variant="outputs/variant_fetcher/variant_input.json",
+        scores="outputs/structure_modeling/scores.json"
+    output:
+        manifest="outputs/target_validation/manifest.json"
+    log:
+        "outputs/target_validation/snakemake.log"
+    params:
+        out_dir="outputs/target_validation",
+        ddg_threshold=config["target"]["ddg_threshold"],
+        impact_direction=config["target"]["impact_direction"]
+    shell:
+        """
+        run-target-validation \
+          --input {input.variant} \
+          --scores {input.scores} \
+          --output-dir {params.out_dir} \
+          --ddg-threshold {params.ddg_threshold} \
+          --impact-direction {params.impact_direction} \
           2> {log}
         """
 

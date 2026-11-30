@@ -6,7 +6,9 @@ variant_fetcher:
   organism: 9606
   significance: ["Pathogenic", "Likely pathogenic"]
   include_unreviewed: false
-target: {}
+target:
+  ddg_threshold: "1.5"          # 字符串，避免 input_hash 浮点
+  impact_direction: "both"       # destabilizing / both
 structure:
   structure_source: "auto"        # auto / alphafold_db / pdb / local_fold
   scoring_engine: "foldx"         # 当前仅 foldx
