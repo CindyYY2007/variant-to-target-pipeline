@@ -17,8 +17,8 @@ import requests
 MODULE_NAME = "structure_modeling"
 USER_AGENT = f"{MODULE_NAME}/0.1"
 
-ALPHAFOLD_DB_TEMPLATE = "https://alphafold.ebi.ac.uk/files/AF-{accession}-F1-model_v4.pdb"
-ALPHAFOLD_VERSION = "v4"
+ALPHAFOLD_DB_TEMPLATE = "https://alphafold.ebi.ac.uk/files/AF-{accession}-F1-model_v6.pdb"
+ALPHAFOLD_VERSION = "v6"
 
 RCSB_SEARCH_URL = "https://search.rcsb.org/rcsbsearch/v2/query"
 RCSB_DOWNLOAD_TEMPLATE = "https://files.rcsb.org/download/{pdb_id}.pdb"
@@ -51,9 +51,9 @@ def _download(url: str, dest: Path, timeout: int = 120) -> None:
 
 
 def fetch_alphafold(accession: str, output_dir: Path) -> Structure:
-    """从 AlphaFold DB 下载 ``model_v4`` 结构（按 UniProt accession）。"""
+    """从 AlphaFold DB 下载 ``model_v6`` 结构（按 UniProt accession）。"""
     url = ALPHAFOLD_DB_TEMPLATE.format(accession=accession)
-    fname = f"AF-{accession}-F1-model_v4.pdb"
+    fname = f"AF-{accession}-F1-model_v6.pdb"
     dest = output_dir / fname
     if not dest.exists():
         _download(url, dest)

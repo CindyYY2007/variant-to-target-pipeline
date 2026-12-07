@@ -96,8 +96,19 @@ def test_mutant_string():
 
 def test_parse_dif(tmp_path):
     dif = tmp_path / "Dif_x.fxout"
-    dif.write_text("va600e\t0.0\t1.5\t2.5\t1.25\n", encoding="utf-8")
-    assert scorer._parse_dif(dif) == {"va600e": 2.5}
+    dif.write_text(
+        "FoldX 5.1 (2011)\n"
+        "------------------------------------------------------\n"
+        "PDB file analysed: batch\n"
+        "Output type: BuildModel\n"
+        "Pdb\ttotal energy\tBackbone Hbond\tSidechain Hbond\n"
+        "AF-x_Repair_1.pdb\t2.5\t-0.3\t0.1\n"
+        "AF-x_Repair_2.pdb\t-1.0\t0.2\t-0.4\n"
+        "AF-x_Repair_1.pdb\t2.5\t-0.3\t0.1\n"  # 重复块
+        "AF-x_Repair_2.pdb\t-1.0\t0.2\t-0.4\n",
+        encoding="utf-8",
+    )
+    assert scorer._parse_dif(dif) == {1: 2.5, 2: -1.0}
 
 
 def test_foldx_scorer_score(tmp_path):
@@ -106,13 +117,18 @@ def test_foldx_scorer_score(tmp_path):
 
     cmds: list[list[str]] = []
 
-    def fake_runner(cmd):
+    def fake_runner(cmd, cwd=None):
         cmds.append(cmd)
         if "--command=BuildModel" in cmd:
-            for a in cmd:
-                if a.startswith("--output-dir="):
-                    d = Path(a.split("=", 1)[1])
-                    (d / "Dif_test.fxout").write_text("va600e\t0.0\t1.5\t1.5\n", encoding="utf-8")
+            (Path(cwd) / "Dif_test.fxout").write_text(
+                "FoldX 5.1 (2011)\n"
+                "------------------------------------------------------\n"
+                "PDB file analysed: batch\n"
+                "Output type: BuildModel\n"
+                "Pdb\ttotal energy\tBackbone Hbond\n"
+                "AF-test_Repair_1.pdb\t1.5\t0.0\n",
+                encoding="utf-8",
+            )
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     s = scorer.FoldXScorer(runner=fake_runner)
@@ -156,7 +172,7 @@ def test_resolve_foldx_binary_fallback(tmp_path, monkeypatch):
 
 
 def test_foldx_missing_binary_clear_error():
-    def raising_runner(cmd):
+    def raising_runner(cmd, cwd=None):
         raise FileNotFoundError("foldx")
 
     s = scorer.FoldXScorer(binary="foldx", runner=raising_runner)

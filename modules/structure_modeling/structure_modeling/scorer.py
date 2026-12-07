@@ -2,7 +2,7 @@
 
 FoldX BuildModel 工作流：
 1. ``RepairPDB`` 修复 WT 结构一次。
-2. ``BuildModel`` 依据 mutant-file 逐突变建模，ΔΔG 取自 ``Dif_*.fxout`` 的 Average 列。
+2. ``BuildModel`` 依据 mutant-file 逐突变建模，ΔΔG 取自 ``Dif_*.fxout`` 的 ``total energy`` 列（按序号映射回突变）。
 3. ΔΔG = 突变体稳定性 - WT 稳定性（正值 = 去稳定）。
 
 可插拔：``runner`` 可注入，便于测试时 mock 掉对 ``foldx`` 二进制的调用；
@@ -12,6 +12,7 @@ FoldX BuildModel 工作流：
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -86,9 +87,17 @@ def _find_dif(work_dir: Path) -> Optional[Path]:
     return None
 
 
-def _parse_dif(dif_path: Path) -> dict[str, float]:
-    """解析 FoldX ``Dif_*.fxout``：首列突变串 → Average 列（倒数第二列）。"""
-    result: dict[str, float] = {}
+def _parse_dif(dif_path: Path) -> dict[int, float]:
+    """解析 FoldX ``Dif_*.fxout``，返回 ``{突变序号 N: ΔΔG}``。
+
+    FoldX 5.1 BuildModel（batch 模式）的 Dif 文件格式：
+    - 前几行是 banner 与 ``PDB file analysed`` / ``Output type`` 元信息；
+    - 一行表头（首列 ``Pdb``，第二列 ``total energy``）；
+    - 数据行首列是突变体文件名（如 ``…_Repair_1.pdb``），``total energy`` 即 ΔΔG；
+    - 数据会重复两遍（两个相同块），按序号去重保留第一遍。
+    """
+    result: dict[int, float] = {}
+    total_col: Optional[int] = None
     with open(dif_path, encoding="utf-8") as fh:
         for line in fh:
             line = line.rstrip("\n")
@@ -97,13 +106,26 @@ def _parse_dif(dif_path: Path) -> dict[str, float]:
             cols = line.split("\t")
             if not cols:
                 continue
-            if "average" in cols[0].lower() or cols[0].strip().startswith("#"):
+            if total_col is None:
+                # 尚未找到表头：首列为 "Pdb" 的行即表头，定位 "total energy" 列
+                if cols[0].strip().lower() != "pdb":
+                    continue
+                total_col = 1  # 默认第二列
+                for i, name in enumerate(cols):
+                    if name.strip().lower() == "total energy":
+                        total_col = i
+                        break
                 continue
+            m = re.search(r"_(\d+)\.pdb$", cols[0])
+            if m is None:
+                continue
+            idx = int(m.group(1))
             try:
-                ddg = float(cols[-2])
+                ddg = float(cols[total_col])
             except (ValueError, IndexError):
                 continue
-            result[_normalize(cols[0])] = ddg
+            if idx not in result:  # 去重：保留第一遍
+                result[idx] = ddg
     return result
 
 
@@ -115,7 +137,7 @@ class FoldXScorer:
         binary: str = "foldx",
         version: str = "5.0",
         neighbor_distance: int = 8,
-        runner: Optional[Callable[[List[str]], subprocess.CompletedProcess]] = None,
+        runner: Optional[Callable[[List[str], Optional[str]], subprocess.CompletedProcess]] = None,
     ) -> None:
         self.binary = binary
         self.engine_version = version
@@ -123,12 +145,12 @@ class FoldXScorer:
         self._runner = runner or self._default_runner
 
     @staticmethod
-    def _default_runner(cmd: List[str]) -> subprocess.CompletedProcess:
-        return subprocess.run(cmd, capture_output=True, text=True)
+    def _default_runner(cmd: List[str], cwd: Optional[str] = None) -> subprocess.CompletedProcess:
+        return subprocess.run(cmd, capture_output=True, text=True, cwd=cwd)
 
-    def _run(self, cmd: List[str]) -> None:
+    def _run(self, cmd: List[str], cwd: Optional[str] = None) -> None:
         try:
-            proc = self._runner(cmd)
+            proc = self._runner(cmd, cwd)
         except FileNotFoundError as exc:
             raise ScorerError(
                 f"未找到 FoldX 二进制（{self.binary}）。请下载 FoldX（连同 rotabase.txt）放入 "
@@ -150,7 +172,8 @@ class FoldXScorer:
     def score(
         self, structure_path: Path, variants: Sequence[MappedVariant], work_dir: Path
     ) -> List[ScoredVariant]:
-        work_dir = Path(work_dir)
+        structure_path = Path(structure_path).resolve()
+        work_dir = Path(work_dir).resolve()
         work_dir.mkdir(parents=True, exist_ok=True)
 
         runnable = [
@@ -158,11 +181,19 @@ class FoldXScorer:
             for v in variants
             if v.covered and v.wildtype and v.mutant and v.wildtype_match is not False
         ]
-        ddg_map: dict[str, float] = {}
+        ddg_by_index: dict[int, float] = {}
         if runnable:
-            repaired = work_dir / (Path(structure_path).stem + "_Repair.pdb")
+            repaired_name = structure_path.stem + "_Repair.pdb"
+            # FoldX 5.x 只接受裸文件名并在 cwd 中查找（带目录的路径会被剥掉），
+            # 故 RepairPDB 在结构所在目录运行，BuildModel 在 work_dir 运行。
             self._run(
-                [self.binary, "--command=RepairPDB", f"--pdb={structure_path}", f"--output-dir={work_dir}"]
+                [
+                    self.binary,
+                    "--command=RepairPDB",
+                    f"--pdb={structure_path.name}",
+                    f"--output-dir={work_dir.name}",
+                ],
+                cwd=str(structure_path.parent),
             )
             mutant_file = work_dir / "individual_list.txt"
             mutant_file.write_text(
@@ -172,20 +203,27 @@ class FoldXScorer:
                 [
                     self.binary,
                     "--command=BuildModel",
-                    f"--pdb={repaired}",
-                    f"--mutant-file={mutant_file}",
-                    f"--output-dir={work_dir}",
-                ]
+                    f"--pdb={repaired_name}",
+                    f"--mutant-file={mutant_file.name}",
+                    "--output-dir=.",
+                ],
+                cwd=str(work_dir),
             )
             dif = _find_dif(work_dir)
             if dif is not None:
-                ddg_map = _parse_dif(dif)
+                ddg_by_index = _parse_dif(dif)
+
+        # 序号 N（Dif 行序）↔ runnable[N-1]：按 mutant_string 回填 ΔΔG
+        ddg_by_mutant: dict[str, float] = {}
+        for i, v in enumerate(runnable, start=1):
+            if i in ddg_by_index:
+                ddg_by_mutant[_normalize(mutant_string(v))] = ddg_by_index[i]
 
         scored: List[ScoredVariant] = []
         for v in variants:
             ddg: Optional[float] = None
             if v in runnable:
-                ddg = ddg_map.get(_normalize(mutant_string(v)))
+                ddg = ddg_by_mutant.get(_normalize(mutant_string(v)))
             scored.append(
                 ScoredVariant(
                     position=v.position,
