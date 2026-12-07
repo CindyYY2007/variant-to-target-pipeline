@@ -86,12 +86,37 @@ def test_map_wildtype_mismatch(tmp_path):
     assert out[0].wildtype_match is False
 
 
+def test_map_variants_produces_coordinates(tmp_path):
+    seq = "ACDEFG"
+    # make_pdb 把残基 i 的 CA 放在 (i, 0, 0)
+    pdb = make_pdb(tmp_path / "t.pdb", seq, [90.0] * 6)
+    variants = [{"position": 3, "wildtype": "D", "mutant": "Y"}]
+    out = mapper.map_variants(seq, pdb, variants, plddt_threshold=50)
+    assert out[0].covered is True
+    assert out[0].x == 3.0
+    assert out[0].y == 0.0
+    assert out[0].z == 0.0
+
+
 # --- scorer ---
 
 
 def test_mutant_string():
     v = _mapped(600, "V", "E")
     assert scorer.mutant_string(v) == "VA600E"
+
+
+def test_scorer_location():
+    v = _mapped(600, "V", "E")  # 无坐标 → None
+    assert scorer.FoldXScorer._location(v) is None
+    v.x, v.y, v.z = 1.0, 2.0, 3.0
+    assert scorer.FoldXScorer._location(v) == {
+        "chain": "A",
+        "resnum": 600,
+        "x": 1.0,
+        "y": 2.0,
+        "z": 3.0,
+    }
 
 
 def test_parse_dif(tmp_path):

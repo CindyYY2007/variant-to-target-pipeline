@@ -70,7 +70,8 @@ rule target_validation:
     params:
         out_dir="outputs/target_validation",
         ddg_threshold=config["target"]["ddg_threshold"],
-        impact_direction=config["target"]["impact_direction"]
+        impact_direction=config["target"]["impact_direction"],
+        distance_threshold=config["target"]["distance_threshold"]
     shell:
         """
         run-target-validation \
@@ -79,6 +80,7 @@ rule target_validation:
           --output-dir {params.out_dir} \
           --ddg-threshold {params.ddg_threshold} \
           --impact-direction {params.impact_direction} \
+          --distance-threshold {params.distance_threshold} \
           2> {log}
         """
 

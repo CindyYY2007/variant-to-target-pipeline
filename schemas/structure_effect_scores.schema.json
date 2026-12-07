@@ -38,6 +38,19 @@
             "in_disordered_region": { "type": "boolean" }
           },
           "additionalProperties": false
+        },
+        "location": {
+          "type": "object",
+          "required": ["chain", "resnum", "x", "y", "z"],
+          "properties": {
+            "chain": { "type": "string" },
+            "resnum": { "type": "integer" },
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "z": { "type": "number" }
+          },
+          "additionalProperties": false,
+          "description": "突变残基的 CA 坐标（未覆盖的变异无此字段）"
         }
       },
       "additionalProperties": false

@@ -25,6 +25,7 @@ class RankedVariant:
     impact_class: str  # destabilizing / stabilizing / neutral / unscored
     rank: int
     confidence: Dict[str, Any]
+    location: Optional[Dict[str, Any]] = None  # {chain, resnum, x, y, z}
 
 
 def classify(ddg: Optional[float], threshold: float) -> str:
@@ -85,6 +86,7 @@ def screen(
                 impact_class=classify(ddg, threshold),
                 rank=0,
                 confidence=(s or {}).get("confidence", _default_confidence()),
+                location=(s or {}).get("location"),
             )
         )
 

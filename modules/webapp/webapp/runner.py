@@ -27,6 +27,7 @@ STRUCTURE_DEFAULTS = {
 TARGET_DEFAULTS = {
     "ddg_threshold": "1.5",
     "impact_direction": "both",
+    "distance_threshold": "12",
 }
 
 
@@ -79,6 +80,7 @@ def run_target_validation(outputs_root: Path = DEFAULT_OUTPUTS) -> int:
             "--output-dir", str(out),
             "--ddg-threshold", TARGET_DEFAULTS["ddg_threshold"],
             "--impact-direction", TARGET_DEFAULTS["impact_direction"],
+            "--distance-threshold", TARGET_DEFAULTS["distance_threshold"],
         ],
         out / "webapp.log",
     )

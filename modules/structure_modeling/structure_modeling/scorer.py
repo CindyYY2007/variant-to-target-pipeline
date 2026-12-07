@@ -56,6 +56,7 @@ class ScoredVariant:
     ddg: Optional[float]
     ddg_unit: str
     confidence: dict = field(default_factory=dict)
+    location: Optional[dict] = None  # {chain, resnum, x, y, z}；未覆盖为 None
 
 
 class Scorer(Protocol):
@@ -169,6 +170,18 @@ class FoldXScorer:
             "in_disordered_region": v.in_disordered_region,
         }
 
+    @staticmethod
+    def _location(v: MappedVariant) -> Optional[dict]:
+        if not v.covered or v.resnum is None or v.x is None or v.y is None or v.z is None:
+            return None
+        return {
+            "chain": v.chain or "A",
+            "resnum": v.resnum,
+            "x": v.x,
+            "y": v.y,
+            "z": v.z,
+        }
+
     def score(
         self, structure_path: Path, variants: Sequence[MappedVariant], work_dir: Path
     ) -> List[ScoredVariant]:
@@ -234,6 +247,7 @@ class FoldXScorer:
                     ddg=ddg,
                     ddg_unit="kcal/mol",
                     confidence=self._confidence(v),
+                    location=self._location(v),
                 )
             )
         return scored

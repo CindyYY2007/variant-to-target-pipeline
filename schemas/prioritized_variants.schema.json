@@ -4,7 +4,7 @@
   "title": "PrioritizedVariants",
   "description": "target_validation 初筛产出的排序变异清单（数据产物，非 Manifest，无 run_id/input_hash）。",
   "type": "object",
-  "required": ["gene_symbol", "uniprot_accession", "ddg_threshold", "impact_direction", "ranked_variants"],
+  "required": ["gene_symbol", "uniprot_accession", "ddg_threshold", "impact_direction", "ranked_variants", "hotspots"],
   "properties": {
     "gene_symbol": { "type": "string" },
     "uniprot_accession": { "type": "string" },
@@ -13,10 +13,28 @@
     "ranked_variants": {
       "type": "array",
       "items": { "$ref": "#/definitions/ranked_variant" }
+    },
+    "hotspots": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/hotspot" },
+      "description": "按 3D 空间距离聚出的候选位点（仅含 ≥2 个入选变异的簇）"
     }
   },
   "additionalProperties": false,
   "definitions": {
+    "hotspot": {
+      "type": "object",
+      "required": ["id", "positions", "variant_count", "mean_ddg", "max_ddg"],
+      "properties": {
+        "id": { "type": "string" },
+        "positions": { "type": "array", "items": { "type": "integer" } },
+        "variant_count": { "type": "integer" },
+        "mean_ddg": { "type": "number" },
+        "max_ddg": { "type": "number" },
+        "in_disordered_region": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
     "ranked_variant": {
       "type": "object",
       "required": ["position", "wildtype", "mutant", "impact_class", "rank"],

@@ -14,6 +14,7 @@ from contracts.runtime import (
 )
 
 from . import __version__
+from .hotspot import Hotspot
 from .screen import RankedVariant
 
 MODULE_NAME = "target_validation"
@@ -27,8 +28,9 @@ def build_ranked(
     ddg_threshold: str,
     impact_direction: str,
     ranked: Sequence[RankedVariant],
+    hotspots: Sequence[Hotspot],
 ) -> Dict[str, Any]:
-    """构建 ``prioritized_variants`` 数据产物。"""
+    """构建 ``prioritized_variants`` 数据产物（含排名清单与空间热点）。"""
     variants: List[Dict[str, Any]] = []
     for r in ranked:
         rec: Dict[str, Any] = {
@@ -46,12 +48,25 @@ def build_ranked(
         if r.hgvs_protein is not None:
             rec["hgvs_protein"] = r.hgvs_protein
         variants.append(rec)
+
+    hotspots_list = [
+        {
+            "id": h.id,
+            "positions": h.positions,
+            "variant_count": h.variant_count,
+            "mean_ddg": h.mean_ddg,
+            "max_ddg": h.max_ddg,
+            "in_disordered_region": h.in_disordered_region,
+        }
+        for h in hotspots
+    ]
     return {
         "gene_symbol": gene_symbol,
         "uniprot_accession": uniprot_accession,
         "ddg_threshold": ddg_threshold,
         "impact_direction": impact_direction,
         "ranked_variants": variants,
+        "hotspots": hotspots_list,
     }
 
 

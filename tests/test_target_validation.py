@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from target_validation import pipeline
+from target_validation.hotspot import detect_hotspots
 from target_validation.screen import (
     build_score_map,
     classify,
@@ -32,6 +33,10 @@ def _score(position, wildtype, mutant, ddg):
             "in_disordered_region": False,
         },
     }
+
+
+def _loc(x, y, z):
+    return {"chain": "A", "resnum": 0, "x": x, "y": y, "z": z}
 
 
 def test_classify():
@@ -102,6 +107,64 @@ def test_compute_metrics_destabilizing_only():
     m = compute_metrics(ranked, "destabilizing")
     assert m["n_selected"] == 1  # 只选去稳定，过稳定不计入
     assert m["n_stabilizing"] == 1
+
+
+# --- 热点检测 ---
+
+
+def test_detect_hotspots_clusters_nearby_variants():
+    variants = [
+        {"position": 1, "wildtype": "A", "mutant": "G"},
+        {"position": 2, "wildtype": "C", "mutant": "T"},
+        {"position": 3, "wildtype": "D", "mutant": "Y"},
+        {"position": 100, "wildtype": "E", "mutant": "Q"},
+    ]
+    scores = {
+        "variant_scores": [
+            {**_score(1, "A", "G", 3.0), "location": _loc(0, 0, 0)},
+            {**_score(2, "C", "T", 2.5), "location": _loc(1, 0, 0)},
+            {**_score(3, "D", "Y", 2.0), "location": _loc(2, 0, 0)},
+            {**_score(100, "E", "Q", 2.8), "location": _loc(50, 50, 50)},
+        ]
+    }
+    ranked = screen(variants, scores, 1.5, "both")
+    hotspots = detect_hotspots(ranked, 12)
+    assert len(hotspots) == 1
+    h = hotspots[0]
+    assert h.positions == [1, 2, 3]
+    assert h.variant_count == 3
+    assert h.max_ddg == 3.0
+    assert abs(h.mean_ddg - 2.5) < 1e-9
+
+
+def test_detect_hotspots_no_cluster_when_far_apart():
+    variants = [
+        {"position": 1, "wildtype": "A", "mutant": "G"},
+        {"position": 2, "wildtype": "C", "mutant": "T"},
+    ]
+    scores = {
+        "variant_scores": [
+            {**_score(1, "A", "G", 3.0), "location": _loc(0, 0, 0)},
+            {**_score(2, "C", "T", 2.5), "location": _loc(50, 50, 50)},
+        ]
+    }
+    ranked = screen(variants, scores, 1.5, "both")
+    assert detect_hotspots(ranked, 12) == []
+
+
+def test_detect_hotspots_skips_missing_location():
+    variants = [
+        {"position": 1, "wildtype": "A", "mutant": "G"},
+        {"position": 2, "wildtype": "C", "mutant": "T"},
+    ]
+    scores = {
+        "variant_scores": [
+            {**_score(1, "A", "G", 3.0), "location": _loc(0, 0, 0)},
+            _score(2, "C", "T", 2.5),  # 无 location
+        ]
+    }
+    ranked = screen(variants, scores, 1.5, "both")
+    assert detect_hotspots(ranked, 12) == []  # 只有一个有坐标，成不了簇
 
 
 def _validate_against_schema(instance, schema_name):

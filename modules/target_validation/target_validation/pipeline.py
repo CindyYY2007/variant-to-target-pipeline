@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 
 from contracts.runtime import sha256_file
 
+from .hotspot import detect_hotspots
 from .manifest import build_manifest, build_ranked, write_outputs
 from .screen import compute_metrics, screen
 
@@ -26,8 +27,9 @@ def run(
     output_dir: str | Path,
     ddg_threshold: str = "1.5",
     impact_direction: str = "both",
+    distance_threshold: int = 12,
 ) -> Path:
-    """执行初筛，返回 manifest.json 路径。"""
+    """执行初筛 + 空间热点检测，返回 manifest.json 路径。"""
     input_path = Path(input_path)
     scores_path = Path(scores_path)
     output_dir = Path(output_dir)
@@ -43,10 +45,12 @@ def run(
 
     ranked = screen(variants, scores, threshold, impact_direction)
     metrics = compute_metrics(ranked, impact_direction)
+    hotspots = detect_hotspots(ranked, distance_threshold)
 
     parameters = {
         "ddg_threshold": ddg_threshold,
         "impact_direction": impact_direction,
+        "distance_threshold": distance_threshold,
     }
     outputs = {"ranked": "prioritized_variants.json"}
     inputs_checksum = {
@@ -60,6 +64,7 @@ def run(
         ddg_threshold=ddg_threshold,
         impact_direction=impact_direction,
         ranked=ranked,
+        hotspots=hotspots,
     )
     manifest = build_manifest(
         inputs_checksum=inputs_checksum,

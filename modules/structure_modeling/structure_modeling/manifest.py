@@ -37,6 +37,8 @@ def build_scores(structure: Structure, engine: str, engine_version: str, scored:
             rec["feature_id"] = s.feature_id
         if s.hgvs_protein is not None:
             rec["hgvs_protein"] = s.hgvs_protein
+        if s.location is not None:
+            rec["location"] = s.location
         variant_scores.append(rec)
     return {
         "structure_id": structure.structure_id,

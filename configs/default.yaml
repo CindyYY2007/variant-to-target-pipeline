@@ -9,6 +9,7 @@ variant_fetcher:
 target:
   ddg_threshold: "1.5"          # 字符串，避免 input_hash 浮点
   impact_direction: "both"       # destabilizing / both
+  distance_threshold: 12         # 空间热点聚类距离阈值 (Å)，整数
 structure:
   structure_source: "auto"        # auto / alphafold_db / pdb / local_fold
   scoring_engine: "foldx"         # 当前仅 foldx

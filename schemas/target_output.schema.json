@@ -11,10 +11,11 @@
         "module_name": { "const": "target_validation" },
         "parameters": {
           "type": "object",
-          "required": ["ddg_threshold", "impact_direction"],
+          "required": ["ddg_threshold", "impact_direction", "distance_threshold"],
           "properties": {
             "ddg_threshold": { "type": "string", "description": "ΔΔG 阈值 (kcal/mol)；字符串表示，避免 input_hash 浮点" },
-            "impact_direction": { "enum": ["destabilizing", "both"], "description": "destabilizing=只筛去稳定；both=去稳定+过稳定都关注" }
+            "impact_direction": { "enum": ["destabilizing", "both"], "description": "destabilizing=只筛去稳定；both=去稳定+过稳定都关注" },
+            "distance_threshold": { "type": "integer", "description": "空间热点聚类距离阈值 (Å)，整数" }
           },
           "additionalProperties": false
         },

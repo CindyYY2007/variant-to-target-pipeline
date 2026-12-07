@@ -26,6 +26,7 @@ class Residue:
     resnum: int
     aa: str
     bfactor: Optional[float]
+    coord: Optional[tuple[float, float, float]] = None  # CA 坐标 (x, y, z)
 
 
 @dataclass
@@ -41,6 +42,9 @@ class MappedVariant:
     in_disordered_region: bool = False
     chain: Optional[str] = None
     resnum: Optional[int] = None
+    x: Optional[float] = None
+    y: Optional[float] = None
+    z: Optional[float] = None
 
 
 def parse_structure(path: Path) -> Dict[str, List[Residue]]:
@@ -60,10 +64,12 @@ def parse_structure(path: Path) -> Dict[str, List[Residue]]:
             if one is None:
                 continue
             bfactor: Optional[float] = None
+            coord: Optional[tuple[float, float, float]] = None
             ca = res.child_dict.get("CA")
             if ca is not None:
                 bfactor = float(ca.get_bfactor())
-            residues.append(Residue(chain=chain.id, resnum=res.id[1], aa=one, bfactor=bfactor))
+                coord = tuple(float(v) for v in ca.get_coord())
+            residues.append(Residue(chain=chain.id, resnum=res.id[1], aa=one, bfactor=bfactor, coord=coord))
         if residues:
             chains[chain.id] = residues
     return chains
@@ -133,6 +139,8 @@ def map_variants(
             mv.resnum = r.resnum
             mv.wildtype_match = match
             mv.plddt = r.bfactor
+            if r.coord is not None:
+                mv.x, mv.y, mv.z = r.coord
             if r.bfactor is not None and r.bfactor < plddt_threshold:
                 mv.in_disordered_region = True
         out.append(mv)
