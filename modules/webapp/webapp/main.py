@@ -24,6 +24,16 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 app = FastAPI(title="drug-discovery-pipeline", version="0.1.0")
 
+
+@app.middleware("http")
+async def no_cache(request, call_next):
+    """禁止浏览器缓存（本地开发工具，保证前端改动与结果即时生效）。"""
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    return response
+
+
 # 单任务 job 状态（内存态，进程生命周期内有效）
 JOB: Dict[str, Any] = {"gene": None, "running": False, "stage_running": None, "job_id": None}
 _counter = 0

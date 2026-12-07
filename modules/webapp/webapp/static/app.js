@@ -13,8 +13,6 @@ const STATUS_ICON = {
   not_implemented: "⬜",
 };
 
-let prevRunning = null;
-
 function label(s) {
   return STATUS_LABEL[s] || s;
 }
@@ -76,6 +74,7 @@ async function loadResults() {
   renderVariant(data.variant_input);
   renderScores(data.scores);
   renderRanked(data.ranked);
+  renderHotspots(data.ranked);
   renderErrors(data.variant_error, data.structure_error, data.target_error);
 }
 
@@ -183,6 +182,36 @@ function renderRanked(ranked) {
     "</tbody>";
 }
 
+function renderHotspots(ranked) {
+  const section = document.getElementById("hotspot-section");
+  if (!ranked || !ranked.hotspots || !ranked.hotspots.length) {
+    section.classList.add("hidden");
+    return;
+  }
+  section.classList.remove("hidden");
+  document.getElementById("hotspot-meta").innerHTML =
+    "<span>共 " + ranked.hotspots.length + " 个候选位点（≥2 个高破坏变异在 3D 上聚成一簇）</span>";
+
+  const rows = ranked.hotspots
+    .map((h) => {
+      const flags = [];
+      if (h.in_disordered_region) flags.push("无序区");
+      return (
+        "<tr><td>" + h.id + "</td>" +
+        "<td>" + (h.positions || []).join(", ") + "</td>" +
+        "<td>" + h.variant_count + "</td>" +
+        "<td>" + Number(h.mean_ddg).toFixed(2) + "</td>" +
+        "<td>" + Number(h.max_ddg).toFixed(2) + "</td>" +
+        "<td>" + (flags.join(", ") || "—") + "</td></tr>"
+      );
+    })
+    .join("");
+  document.getElementById("hotspot-table").innerHTML =
+    "<thead><tr><th>ID</th><th>位置</th><th>变异数</th><th>平均 ΔΔG</th><th>最大 ΔΔG</th><th>标记</th></tr></thead><tbody>" +
+    rows +
+    "</tbody>";
+}
+
 function renderErrors(verr, serr, terr) {
   const section = document.getElementById("error-section");
   const msgs = [];
@@ -231,19 +260,13 @@ document.getElementById("clear-btn").addEventListener("click", async () => {
     alert("清空失败");
     return;
   }
-  prevRunning = null;
   await tick();
 });
 
 async function tick() {
   try {
-    const running = await pollStatus();
-    if (prevRunning === null) {
-      await loadResults(); // 首次加载
-    } else if (prevRunning && !running) {
-      await loadResults(); // 运行刚结束
-    }
-    prevRunning = running;
+    await pollStatus();
+    await loadResults(); // 每次轮询都刷新结果，变异拉取完成即可见突变表
   } catch (e) {
     /* 忽略偶发网络错误 */
   }
