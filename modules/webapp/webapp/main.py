@@ -93,7 +93,10 @@ async def _run_job(gene: str) -> None:
 @app.get("/api/status")
 def get_status() -> Dict[str, Any]:
     stages = [{"id": s.id, "name": s.name, "status": _stage_status(s)} for s in status.STAGES]
-    return {"job": JOB, "stages": stages, "summary": status.read_summary()}
+    summary = status.read_summary()
+    # 顶部摘要的 done_stages 必须与阶段卡片一致（运行感知），避免重跑时旧文件被误报为「已完成」
+    summary["done_stages"] = [s["id"] for s in stages if s["status"] == "done"]
+    return {"job": JOB, "stages": stages, "summary": summary}
 
 
 @app.post("/api/clear")

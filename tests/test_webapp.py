@@ -168,6 +168,24 @@ def test_api_status_has_summary():
     assert set(data["summary"].keys()) == {"gene", "done_stages"}
 
 
+def test_summary_excludes_running_stage():
+    from webapp import main as m
+
+    client = TestClient(app)
+    m.JOB["running"] = True
+    m.JOB["stage_running"] = "structure_modeling"
+    try:
+        data = client.get("/api/status").json()
+        # 运行中的阶段不得出现在「已完成」摘要里（即便旧 manifest.json 还在）
+        assert "structure_modeling" not in data["summary"]["done_stages"]
+        # 阶段卡片本身应显示 running
+        by_id = {s["id"]: s for s in data["stages"]}
+        assert by_id["structure_modeling"]["status"] == "running"
+    finally:
+        m.JOB["running"] = False
+        m.JOB["stage_running"] = None
+
+
 def test_api_clear_conflict_when_running():
     from webapp import main as m
 
