@@ -2,9 +2,10 @@
 outputs/
 .snakemake/
 
-# FoldX binary (licensed, not committed)
-bin/foldx/foldx
-bin/foldx/rotabase.txt
+# FoldX（学术许可二进制与数据，不提交；仅保留 README.md）
+bin/foldx/*
+!bin/foldx/README.md
+bin/foldx5_Linux_0.zip
 
 # Python
 __pycache__/
