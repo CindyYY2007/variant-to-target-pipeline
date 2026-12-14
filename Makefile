@@ -17,6 +17,7 @@ install: ## 安装共享契约包与各模块（可编辑模式）
 	$(PYTHON) -m pip install -e modules/variant_fetcher
 	$(PYTHON) -m pip install -e modules/target_validation
 	$(PYTHON) -m pip install -e modules/structure_modeling
+	$(PYTHON) -m pip install -e modules/target_assessment
 	$(PYTHON) -m pip install -e modules/virtual_screening
 	$(PYTHON) -m pip install -e modules/reporting
 	$(PYTHON) -m pip install -e modules/webapp

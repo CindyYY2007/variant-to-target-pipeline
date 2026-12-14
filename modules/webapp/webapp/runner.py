@@ -8,11 +8,12 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from .status import DEFAULT_OUTPUTS
+from .status import DEFAULT_OUTPUTS, PROJECT_ROOT
 
 VARIANT_DIR = "variant_fetcher"
 STRUCTURE_DIR = "structure_modeling"
 TARGET_DIR = "target_validation"
+ASSESSMENT_DIR = "target_assessment"
 
 # 与 configs/default.yaml 的 structure 段保持一致
 STRUCTURE_DEFAULTS = {
@@ -28,6 +29,12 @@ TARGET_DEFAULTS = {
     "ddg_threshold": "1.5",
     "impact_direction": "both",
     "distance_threshold": "12",
+}
+
+# 与 configs/target_assessment.yaml 保持一致
+ASSESSMENT_DEFAULTS = {
+    "plan": str(PROJECT_ROOT / "configs" / "target_assessment.yaml"),
+    "sources_dir": str(PROJECT_ROOT / "data" / "sources"),
 }
 
 
@@ -81,6 +88,24 @@ def run_target_validation(outputs_root: Path = DEFAULT_OUTPUTS) -> int:
             "--ddg-threshold", TARGET_DEFAULTS["ddg_threshold"],
             "--impact-direction", TARGET_DEFAULTS["impact_direction"],
             "--distance-threshold", TARGET_DEFAULTS["distance_threshold"],
+        ],
+        out / "webapp.log",
+    )
+
+
+def run_target_assessment(outputs_root: Path = DEFAULT_OUTPUTS) -> int:
+    """触发 target_assessment CLI（消费 prioritized_variants + structure manifest），返回退出码。"""
+    out = outputs_root / ASSESSMENT_DIR
+    prioritized = outputs_root / TARGET_DIR / "prioritized_variants.json"
+    structure_manifest = outputs_root / STRUCTURE_DIR / "manifest.json"
+    return _run(
+        [
+            "run-target-assessment",
+            "--input", str(prioritized),
+            "--structure-manifest", str(structure_manifest),
+            "--output-dir", str(out),
+            "--plan", ASSESSMENT_DEFAULTS["plan"],
+            "--sources-dir", ASSESSMENT_DEFAULTS["sources_dir"],
         ],
         out / "webapp.log",
     )

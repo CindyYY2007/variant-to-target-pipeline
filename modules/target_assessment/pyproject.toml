@@ -1,0 +1,22 @@
+[tool.poetry]
+name = "target-assessment"
+version = "0.1.0"
+description = "靶点复筛模块：可成药性/安全性/特异性三值评估"
+authors = ["TODO"]
+packages = [{ include = "target_assessment" }]
+
+[tool.poetry.dependencies]
+python = "^3.10"
+typer = "^0.12"
+click = ">=8.0.0,<8.2.0"
+contracts = { path = "../../contracts/python", develop = true }
+pyyaml = "^6.0"
+biopython = "^1.83"
+jsonschema = "^4.0"
+
+[tool.poetry.scripts]
+run-target-assessment = "target_assessment.cli:app"
+
+[build-system]
+requires = ["poetry-core>=1.8.0"]
+build-backend = "poetry.core.masonry.api"

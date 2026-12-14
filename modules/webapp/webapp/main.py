@@ -95,6 +95,8 @@ async def _run_job(gene: str) -> None:
         await asyncio.to_thread(runner.run_structure_modeling)
         JOB["stage_running"] = "target_validation"
         await asyncio.to_thread(runner.run_target_validation)
+        JOB["stage_running"] = "target_assessment"
+        await asyncio.to_thread(runner.run_target_assessment)
     finally:
         JOB["running"] = False
         JOB["stage_running"] = None

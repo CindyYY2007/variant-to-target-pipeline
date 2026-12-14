@@ -88,22 +88,24 @@ def test_run_structure_modeling(tmp_path, monkeypatch):
 # --- API ---
 
 
-def test_api_status_returns_five_stages():
+def test_api_status_returns_six_stages():
     client = TestClient(app)
     resp = client.get("/api/status")
     assert resp.status_code == 200
     data = resp.json()
-    assert len(data["stages"]) == 5
+    assert len(data["stages"]) == 6
     ids = [s["id"] for s in data["stages"]]
     assert ids == [
         "variant_fetcher",
         "structure_modeling",
         "target_validation",
+        "target_assessment",
         "virtual_screening",
         "reporting",
     ]
     # 未实现阶段标灰
     by_id = {s["id"]: s for s in data["stages"]}
+    assert by_id["target_assessment"]["status"] != "not_implemented"
     assert by_id["virtual_screening"]["status"] == "not_implemented"
     assert by_id["reporting"]["status"] == "not_implemented"
 
@@ -119,9 +121,12 @@ def test_api_results_shape():
         "structure_manifest",
         "ranked",
         "target_manifest",
+        "assessment_scores",
+        "assessment_manifest",
         "variant_error",
         "structure_error",
         "target_error",
+        "assessment_error",
     }
 
 

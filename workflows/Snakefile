@@ -85,6 +85,31 @@ rule target_validation:
         """
 
 
+# 复筛：对初筛后的靶点做可成药性/安全性/特异性三值评估
+rule target_assessment:
+    input:
+        prioritized="outputs/target_validation/prioritized_variants.json",
+        structure_manifest="outputs/structure_modeling/manifest.json"
+    output:
+        manifest="outputs/target_assessment/manifest.json"
+    log:
+        "outputs/target_assessment/snakemake.log"
+    params:
+        out_dir="outputs/target_assessment",
+        plan="configs/target_assessment.yaml",
+        sources_dir="data/sources"
+    shell:
+        """
+        run-target-assessment \
+          --input {input.prioritized} \
+          --structure-manifest {input.structure_manifest} \
+          --output-dir {params.out_dir} \
+          --plan {params.plan} \
+          --sources-dir {params.sources_dir} \
+          2> {log}
+        """
+
+
 # 多输入示例：体现 input_manifests 的 Dict（role -> path）设计
 rule virtual_screening:
     input:
@@ -110,6 +135,7 @@ rule reporting:
     input:
         target="outputs/target_validation/manifest.json",
         structure="outputs/structure_modeling/manifest.json",
+        assessment="outputs/target_assessment/manifest.json",
         screening="outputs/virtual_screening/manifest.json"
     output:
         manifest="outputs/reporting/manifest.json"

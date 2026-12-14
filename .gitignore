@@ -18,3 +18,9 @@ venv/
 
 # Generated contract code (regenerate via `make generate-contracts`)
 contracts/python/contracts/models/
+
+# 离线数据快照：原始下载（大文件）+ 生成结果，用 scripts/build_sources.py 重建
+data/sources/ttd/
+data/sources/HPA/
+data/sources/DepMap/
+data/sources/*.json

@@ -23,11 +23,12 @@ class Stage:
     implemented: bool
 
 
-# 顺序与逻辑依赖一致：variant_fetcher → structure_modeling → target_validation → ...
+# 顺序与逻辑依赖一致：variant_fetcher → structure_modeling → target_validation → target_assessment → ...
 STAGES: List[Stage] = [
     Stage("variant_fetcher", "变异拉取", "variant_fetcher", "variant_input.json", True),
     Stage("structure_modeling", "结构建模", "structure_modeling", "manifest.json", True),
     Stage("target_validation", "靶点验证（初筛）", "target_validation", "manifest.json", True),
+    Stage("target_assessment", "靶点复筛", "target_assessment", "manifest.json", True),
     Stage("virtual_screening", "虚拟筛选", "virtual_screening", "manifest.json", False),
     Stage("reporting", "报告", "reporting", "manifest.json", False),
 ]
@@ -51,16 +52,19 @@ def read_json(path: Path) -> Optional[Dict[str, Any]]:
 
 
 def read_results(outputs_root: Path = DEFAULT_OUTPUTS) -> Dict[str, Any]:
-    """读取当前结果（variant_input / scores / 排名清单 / manifest / error），缺失为 null。"""
+    """读取当前结果（variant_input / scores / 排名清单 / 评估 / manifest / error），缺失为 null。"""
     return {
         "variant_input": read_json(outputs_root / "variant_fetcher" / "variant_input.json"),
         "scores": read_json(outputs_root / "structure_modeling" / "scores.json"),
         "structure_manifest": read_json(outputs_root / "structure_modeling" / "manifest.json"),
         "ranked": read_json(outputs_root / "target_validation" / "prioritized_variants.json"),
         "target_manifest": read_json(outputs_root / "target_validation" / "manifest.json"),
+        "assessment_scores": read_json(outputs_root / "target_assessment" / "assessment_scores.json"),
+        "assessment_manifest": read_json(outputs_root / "target_assessment" / "manifest.json"),
         "variant_error": read_json(outputs_root / "variant_fetcher" / "error.json"),
         "structure_error": read_json(outputs_root / "structure_modeling" / "error.json"),
         "target_error": read_json(outputs_root / "target_validation" / "error.json"),
+        "assessment_error": read_json(outputs_root / "target_assessment" / "error.json"),
     }
 
 

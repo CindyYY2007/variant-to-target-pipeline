@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "target_assessment_output.schema.json",
+  "title": "TargetAssessmentOutput",
+  "description": "target_assessment 模块（复筛）的输出 Manifest（继承 base_manifest）。覆盖 parameters/metrics/outputs 为强类型。",
+  "allOf": [
+    { "$ref": "base_manifest.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "module_name": { "const": "target_assessment" },
+        "parameters": {
+          "type": "object",
+          "required": ["plan_path", "coverage_threshold"],
+          "properties": {
+            "plan_path": { "type": "string", "description": "评估计划 YAML 路径" },
+            "coverage_threshold": { "type": "string", "description": "证据覆盖度阈值，字符串避免 input_hash 浮点" }
+          },
+          "additionalProperties": false
+        },
+        "metrics": {
+          "type": "object",
+          "required": ["n_gene_assessors", "n_site_assessors", "n_sites", "verdict"],
+          "properties": {
+            "n_gene_assessors": { "type": "integer" },
+            "n_site_assessors": { "type": "integer" },
+            "n_sites": { "type": "integer" },
+            "gene_coverage": { "type": "number" },
+            "verdict": { "type": "string", "description": "基因级总体结论 positive/negative/insufficient_evidence" }
+          },
+          "additionalProperties": false
+        },
+        "outputs": {
+          "type": "object",
+          "required": ["scores"],
+          "properties": {
+            "scores": { "type": "string", "description": "target_assessment_scores 数据产物相对路径" }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  ]
+}

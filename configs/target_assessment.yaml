@@ -1,0 +1,43 @@
+# target_assessment 评估计划（复筛）
+#
+# 维度、权重、数据源都在这里声明；代码只提供「名字 -> 实现」。
+# - 权重 > 0 = 启用并计入；权重 = 0 = 停用（保留在计划里但跳过）。
+# - 维度按 assessor 的 level 自动分流：gene 级进 gene 输出，site 级进 site 输出。
+# - score 方向：0..1，越高越适合作为药物靶点。
+
+aggregation: weighted_sum
+coverage_threshold: 0.5   # 证据覆盖度阈值，低于此值判 insufficient_evidence
+
+dimensions:
+  druggability:
+    - { assessor: druggability_ttd,  weight: 1.0 }
+    - { assessor: target_class_pfam, weight: 0.8 }
+  safety:
+    - { assessor: essentiality_depmap, weight: 1.0 }
+    - { assessor: expression_gtex,     weight: 0.7 }
+    - { assessor: paralogs_ensembl,    weight: 0.6 }
+  specificity:
+    - { assessor: sasa,   weight: 0.4 }
+    - { assessor: pocket, weight: 0.5 }   # fpocket 未接入，返回 unknown
+
+sources:
+  ttd:
+    mode: offline
+    path: ttd.json
+    version: ""
+  target_class:
+    mode: offline
+    path: target_class.json
+    version: ""
+  depmap_essentiality:
+    mode: offline
+    path: depmap_essentiality.json
+    version: ""
+  gtex_expression:
+    mode: offline
+    path: gtex_expression.json
+    version: ""
+  ensembl_paralogs:
+    mode: offline
+    path: ensembl_paralogs.json
+    version: ""

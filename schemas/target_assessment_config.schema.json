@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "target_assessment_config.schema.json",
+  "title": "TargetAssessmentConfig",
+  "description": "target_assessment 评估计划（YAML，加载后转 dict 用本 schema 校验）。维度/权重/数据源均在配置中声明，代码只提供「名字 → 实现」。",
+  "type": "object",
+  "required": ["dimensions", "coverage_threshold"],
+  "properties": {
+    "aggregation": { "enum": ["weighted_sum"], "default": "weighted_sum" },
+    "coverage_threshold": { "type": "number", "description": "证据覆盖度阈值，低于此值整体判 insufficient_evidence" },
+    "dimensions": {
+      "type": "object",
+      "description": "维度名 → 该维度下的 assessor 清单（名字 + 权重）",
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "required": ["assessor", "weight"],
+          "properties": {
+            "assessor": { "type": "string" },
+            "weight": { "type": "number", "minimum": 0 }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "sources": {
+      "type": "object",
+      "description": "数据源名 → 来源配置（离线快照路径或在线 URL）",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["mode"],
+        "properties": {
+          "mode": { "enum": ["offline", "online"] },
+          "path": { "type": "string", "description": "离线快照路径，相对 --sources-dir" },
+          "url": { "type": "string", "description": "在线 API URL（mode=online 时）" },
+          "version": { "type": "string", "description": "快照/数据版本，用于溯源" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

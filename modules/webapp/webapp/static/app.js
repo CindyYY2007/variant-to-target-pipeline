@@ -75,7 +75,8 @@ async function loadResults() {
   renderScores(data.scores);
   renderRanked(data.ranked);
   renderHotspots(data.ranked);
-  renderErrors(data.variant_error, data.structure_error, data.target_error);
+  renderAssessment(data.assessment_scores);
+  renderErrors(data.variant_error, data.structure_error, data.target_error, data.assessment_error);
 }
 
 function renderVariant(vi) {
@@ -212,12 +213,54 @@ function renderHotspots(ranked) {
     "</tbody>";
 }
 
-function renderErrors(verr, serr, terr) {
+const ASSESS_VERDICT = {
+  positive: "✔ 有利",
+  negative: "✘ 不利",
+  unknown: "? 无数据",
+  insufficient_evidence: "证据不足",
+};
+
+function renderAssessment(as) {
+  const section = document.getElementById("assessment-section");
+  if (!as) {
+    section.classList.add("hidden");
+    return;
+  }
+  section.classList.remove("hidden");
+  const rank = (as.ranking && as.ranking[0]) || {};
+  document.getElementById("assessment-meta").innerHTML =
+    "<span>基因：" + (as.gene_symbol || "") + "</span> · " +
+    "<span>综合结论：" + (ASSESS_VERDICT[rank.verdict] || rank.verdict) + "</span> · " +
+    "<span>证据覆盖：" + Math.round((rank.coverage || 0) * 100) + "%</span>";
+
+  const rows = [];
+  const gene = as.gene || {};
+  Object.keys(gene).forEach(function (dim) {
+    (gene[dim].assessors || []).forEach(function (a) {
+      const sc = a.score === null || a.score === undefined ? "—" : Number(a.score).toFixed(2);
+      const cf = a.confidence === null || a.confidence === undefined ? "—" : Number(a.confidence).toFixed(2);
+      rows.push(
+        "<tr><td>" + dim + "</td>" +
+        "<td>" + a.assessor + "</td>" +
+        "<td>" + (ASSESS_VERDICT[a.verdict] || a.verdict) + "</td>" +
+        "<td>" + sc + "</td>" +
+        "<td>" + cf + "</td></tr>"
+      );
+    });
+  });
+  document.getElementById("assessment-table").innerHTML =
+    "<thead><tr><th>维度</th><th>评估角度</th><th>结论</th><th>分数</th><th>置信度</th></tr></thead><tbody>" +
+    rows.join("") +
+    "</tbody>";
+}
+
+function renderErrors(verr, serr, terr, aerr) {
   const section = document.getElementById("error-section");
   const msgs = [];
   if (verr) msgs.push("[变异拉取] " + verr.error_message);
   if (serr) msgs.push("[结构建模] " + serr.error_message);
   if (terr) msgs.push("[靶点验证] " + terr.error_message);
+  if (aerr) msgs.push("[靶点复筛] " + aerr.error_message);
   if (!msgs.length) {
     section.classList.add("hidden");
     return;

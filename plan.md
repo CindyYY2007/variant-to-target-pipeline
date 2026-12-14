@@ -25,21 +25,32 @@ drug-discovery-pipeline/
 ├── schemas/                 # 【核心】语言无关的 JSON Schema (SSOT)
 │   ├── base_manifest.schema.json
 │   ├── error.schema.json
-│   ├── variant_input.schema.json  # 种子输入契约 (无溯源字段)
-│   └── target_output.schema.json  # 输出产物契约 (继承 base)
+│   ├── variant_input.schema.json          # 种子输入契约 (无溯源字段)
+│   ├── structure_effect_scores.schema.json # 数据产物：逐突变 ΔΔG 分数
+│   ├── prioritized_variants.schema.json    # 数据产物：排序变异清单
+│   ├── structure_modeling_output.schema.json # 输出 Manifest (继承 base)
+│   ├── target_output.schema.json            # 输出 Manifest (继承 base)
+│   ├── target_assessment_scores.schema.json  # 数据产物：复筛三值评估分数
+│   ├── target_assessment_output.schema.json  # 输出 Manifest (继承 base)
+│   └── target_assessment_config.schema.json  # 评估计划 (YAML 的 schema)
 ├── contracts/               # 由 JSON Schema 自动生成的各语言代码
-│   └── python/              # 独立的 Python 包 (含 pyproject.toml)
+│   └── python/              # 生成的 Pydantic 模型 (models/) + 共享运行时 (runtime.py)
 ├── modules/                 # 独立子项目目录，每个模块语言/依赖独立
-│   ├── variant_fetcher/     # 【已实现】基因 -> 致病位点 数据接入 (jsonschema 直验，不依赖 contracts)
-│   ├── target_validation/   # Python 子项目 (pyproject.toml 依赖 contracts/python)
-│   ├── structure_modeling/  # Python 子项目
-│   ├── virtual_screening/   # Python 子项目
-│   ├── reporting/           # Python 子项目
-│   └── mock_bash_module/    # 非 Python 示例 (依赖 jq)
+│   ├── variant_fetcher/     # 【已实现】基因 -> 致病位点 数据接入
+│   ├── structure_modeling/  # 【已实现】WT 结构 + 逐突变 ΔΔG (FoldX)
+│   ├── target_validation/   # 【已实现】ΔΔG 初筛 + 空间热点聚类
+│   ├── target_assessment/   # 【已实现】可成药性/安全性/特异性三值评估 (复筛)
+│   ├── webapp/              # 【已实现】本地网页控制台 (控制面)
+│   ├── virtual_screening/   # 占位
+│   ├── reporting/           # 占位
+│   └── mock_bash_module/    # 非 Python 示例 (占位，依赖 jq)
 ├── workflows/               # Snakemake 工作流
 ├── tests/                   # 集成测试与契约测试
 ├── configs/                 # 运行配置 (YAML)
-├── data/                    # 原始输入数据
+├── data/                    # 原始输入数据；data/sources/ 为离线数据快照
+├── molecules/               # 化合物库 (虚拟筛选输入，待填充)
+├── bin/foldx/               # FoldX 二进制接入目录 (学术许可，手动下载)
+├── references/              # 调研笔记
 ├── outputs/                 # 运行时产出 (Git 忽略)
 ├── .gitignore               # 忽略 outputs/、contracts/、__pycache__、.snakemake/ 等
 ├── Dockerfile               # 【强制】固化运行环境，禁止留空
@@ -51,9 +62,10 @@ drug-discovery-pipeline/
 ## 4. 核心数据契约规范 (Data Contracts Specification)
 
 ### 4.1 契约分类原则
-必须严格区分两类契约：
+必须严格区分三类契约：
 1. **种子输入契约 (Input Data)**：如 `variant_input`，仅包含业务数据，**不包含** `run_id`、`input_hash` 等溯源字段。
-2. **输出产物契约 (Output Manifest)**：继承 `base_manifest`，包含完整的溯源、校验和与指标信息。
+2. **数据产物 (Data Artifact)**：如 `structure_effect_scores`、`prioritized_variants`，模块产出的中间数据（逐突变分数、排序变异清单），**非 Manifest**、无 `run_id`/`input_hash`，由上游 Manifest 的 `outputs` 引用。
+3. **输出产物契约 (Output Manifest)**：如 `structure_modeling_output`、`target_output`，继承 `base_manifest`，包含完整的溯源、校验和与指标信息。
 
 ### 4.2 基础输出 Manifest (`base_manifest.schema.json`)
 ```json
@@ -140,6 +152,19 @@ drug-discovery-pipeline/
 - 溯源：`source{ uniprot_release, clinvar_version?, retrieved_at, api_url }`
 - 位点列表：`variants[]`，每项含 `position`、`wildtype`、`mutant`、`hgvs_protein`、`feature_id`(VAR_xxxx)、`clinical_significance`、`review_status`、`disease`
 
+### 4.6 其余契约（已实现）
+完整定义见 `schemas/`，生成代码见 `contracts/python/contracts/models/`：
+- **数据产物（非 Manifest，无 run_id/input_hash）**
+  - `structure_effect_scores`：`structure_modeling` 产出的逐突变结构影响分数。
+  - `prioritized_variants`：`target_validation` 初筛产出的排序变异清单。
+  - `target_assessment_scores`：`target_assessment` 复筛产出的三值评估分数（positive/negative/unknown + coverage）。
+- **输出 Manifest（继承 `base_manifest`）**
+  - `structure_modeling_output`：`structure_modeling` 输出 Manifest。
+  - `target_output`：`target_validation`（初筛）输出 Manifest，按局部 ΔΔG 筛选并排序。
+  - `target_assessment_output`：`target_assessment`（复筛）输出 Manifest。
+- **配置 schema（不生成代码，仅加载时校验）**
+  - `target_assessment_config`：`target_assessment` 评估计划（`configs/target_assessment.yaml`）的 schema。
+
 ## 5. 模块接口、日志与 Snakemake 协同规范
 
 ### 5.1 共享契约依赖方式
@@ -191,36 +216,37 @@ rule virtual_screening:
 - **独立性**：不依赖 `contracts/` 生成的 Pydantic，用 `jsonschema` 对 SSOT 运行时校验；单独子项目，可独立运行。
 - **依赖注意**：Typer 0.12.x 与 Click ≥8.2 不兼容（`--help` 的 `make_metavar`、布尔次级 flag 均报错），故在 `pyproject.toml` 中约束 `click>=8.0,<8.2`。
 
+### 5.5 已实现模块一览
+- **`structure_modeling`**：消费 `variant_input.json`，获取野生型结构（AlphaFold DB 等）并逐突变计算 ΔΔG（FoldX），产出 `structure_modeling_output` Manifest + `structure_effect_scores` 数据产物。
+- **`target_validation`**：消费 `variant_input.json` + `structure_effect_scores`，按 ΔΔG 阈值初筛并做空间热点聚类，产出 `target_output` Manifest + `prioritized_variants` 数据产物。
+- **`webapp`**：本地网页控制台（控制面），输入基因名触发流水线并可视化各阶段状态与结果，不参与数据面契约。
+
+### 5.6 复筛模块 `target_assessment`（已实现）
+定位：在 `target_validation` 初筛之后，对留下的靶点做**可成药性 / 安全性 / 特异性**三值评估（复筛）。
+
+- **输入**：`prioritized_variants.json`（gene 级评估）+ `structure_modeling` 的 manifest（site 级拿结构 PDB + scores 坐标）。
+- **三值证据**：每个 assessor 给出 `positive` / `negative` / `unknown`；`unknown` = 无数据/无覆盖（**非否定**）。`coverage`（非 unknown 的权重占比）低于阈值时整体判 `insufficient_evidence`。
+- **评估角度（assessor）**：gene 级 `druggability_ttd`（TTD）、`target_class_pfam`（Pfam 结构域）、`essentiality_depmap`（必需性）、`expression_gtex`（表达广度）、`paralogs_ensembl`（旁系同源）；site 级 `sasa`（Biopython 溶剂可及性）、`pocket`（fpocket，未接入 → unknown）。
+- **组织方式**：代码只提供「名字 → 实现」的注册表；维度/权重/数据源在 `configs/target_assessment.yaml` 声明（YAML 是评估计划的主入口）。增删角度/调权重 = 改 YAML，不动编排代码。
+- **数据源**：离线快照优先（`data/sources/*.json`，无快照 → unknown）；`DataSource` 抽象保留在线接口（`mode: online` 为预留）。
+- **产出**：`target_assessment_output` Manifest + `target_assessment_scores` 数据产物（gene 分维度 + site 逐位点 + ranking）。
+
 ## 6. 分步执行计划 (Step-by-Step Execution Plan for Agent)
 
-- **Step 0: 数据接入模块 variant_fetcher（已完成）**
-  - 从 UniProt/ClinVar 按基因拉取致病位点，产出 `variant_input.json`（详见 §5.4）。
+**已完成：**
+- 数据接入 `variant_fetcher`：基因 → 致病位点（含参考序列），见 §5.4。
+- 项目骨架与契约：目录结构、`schemas/`、`contracts/`（生成 Pydantic + `runtime.py`）、`Makefile`、`.gitignore` 已就位；`Dockerfile`/`environment.yml` 仍为基础占位（依赖未完全固化）。
+- TDD 契约测试：`tests/` 覆盖 contracts / runtime / variant_fetcher / structure_modeling / target_validation / target_assessment / webapp。
+- `structure_modeling`：WT 结构 + 逐突变 ΔΔG（FoldX），见 §5.5。
+- `target_validation`：ΔΔG 初筛 + 空间热点聚类，见 §5.5。
+- `target_assessment`：可成药性/安全性/特异性三值评估（复筛），见 §5.6。
+- `webapp`：本地网页控制台，见 §5.5。
 
-- **Step 1: 项目骨架与契约定义**
-  - 创建 Monorepo 目录结构。
-  - 编写 `schemas/` 下的 JSON Schema（注意区分种子输入和输出 Manifest）。
-  - 编写 `Makefile`，使用 `datamodel-code-generator` 生成 `contracts/python/`。
-  - 配置 `contracts/python/pyproject.toml`。
-  - 编写 `.gitignore`（忽略 `outputs/`、`contracts/`、`__pycache__`、`.snakemake/`，保留 `data/` 中的极小测试样本）。
-  - 编写 `Dockerfile` 或 `environment.yml`，固化 Python 版本与核心依赖。
-
-- **Step 2: 测试驱动开发 (TDD) 契约**
-  - 在 `tests/` 中验证 Pydantic 模型的序列化/反序列化。
-  - **核心测试**：验证 `input_hash` 计算逻辑，确保改变 `run_id` 不改变 hash，且改变 `module_version` 会改变 hash。
-
-- **Step 3: 实现 CLI 框架与模块基类 (Python)**
-  - 实现通用逻辑：解析参数、计算 `inputs_checksum` 和 `input_hash`、处理异常写入 `error.json`。
-  - **实现原子写入**：写 `manifest.json.tmp` -> `os.rename`。
-  - 配置各子项目的 `pyproject.toml`，通过 path 依赖 `contracts`。
-
-- **Step 4: 实现非 Python 的 Trivial 模块**
-  - 在 `modules/mock_bash_module/` 实现纯 Shell 脚本。
-  - **注意**：该脚本需依赖 `jq` 解析 JSON。验证其能正确读取输入、计算 hash（可调用外部 sha256sum 工具）并输出符合契约的 Manifest。
-
-- **Step 5: 编写 Snakemake 工作流并端到端测试**
-  - 编写 `Snakefile`，串联模块。
-  - 运行 `snakemake --cores 1`。
-  - 验证：多输入 Rule 正确传递；成功时生成完整链路；人为制造错误时，验证 Snakemake 捕获 `exit(1)`，生成 `error.json`，且日志正确通过 `2> {log}` 落盘。
+**待完成：**
+- `mock_bash_module`：非 Python 示例仍为占位（验证契约语言无关）。
+- `virtual_screening`：化合物库（`molecules/` 待填充）+ 对接 + 排序。
+- `reporting`：汇总各阶段 Manifest，生成 HTML 报告。
+- 端到端联调：补齐上述模块后 `snakemake --cores 1` 全链路跑通。
 
 ---
 **给 Agent 的特别提示**：

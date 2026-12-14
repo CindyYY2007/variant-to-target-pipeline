@@ -1,0 +1,113 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "target_assessment_scores.schema.json",
+  "title": "TargetAssessmentScores",
+  "description": "target_assessment 复筛产出的靶点评估分数（数据产物，非 Manifest，无 run_id/input_hash）。三值证据：每个 assessor 给出 positive/negative/unknown；unknown = 无数据/无覆盖，非否定。",
+  "type": "object",
+  "required": ["gene_symbol", "uniprot_accession", "assessed_at", "sources", "gene", "sites", "ranking"],
+  "properties": {
+    "gene_symbol": { "type": "string" },
+    "uniprot_accession": { "type": "string" },
+    "assessed_at": { "type": "string", "format": "date-time" },
+    "sources": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/source" }
+    },
+    "gene": {
+      "type": "object",
+      "description": "基因/蛋白级评估，按维度（druggability/safety/...）分组",
+      "additionalProperties": { "$ref": "#/definitions/dimension_group" }
+    },
+    "sites": {
+      "type": "array",
+      "description": "位点/热点级评估",
+      "items": { "$ref": "#/definitions/site_assessment" }
+    },
+    "ranking": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/ranking_entry" }
+    }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "source": {
+      "type": "object",
+      "required": ["name", "mode"],
+      "properties": {
+        "name": { "type": "string" },
+        "mode": { "enum": ["offline", "online"] },
+        "version": { "type": "string" },
+        "path": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "assessor_result": {
+      "type": "object",
+      "required": ["assessor", "verdict", "confidence"],
+      "properties": {
+        "assessor": { "type": "string" },
+        "level": { "enum": ["gene", "site"] },
+        "verdict": { "enum": ["positive", "negative", "unknown"], "description": "unknown = 无数据/无覆盖，非否定" },
+        "score": { "type": ["number", "null"], "description": "0..1，越高越适合作为药物靶点；unknown 时为 null" },
+        "confidence": { "type": "number", "description": "0..1，该结论的置信度" },
+        "evidence": { "type": "object" },
+        "sources": { "type": "array", "items": { "$ref": "#/definitions/source_ref" } }
+      },
+      "additionalProperties": false
+    },
+    "source_ref": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "accession": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "aggregate": {
+      "type": "object",
+      "required": ["verdict", "coverage"],
+      "properties": {
+        "verdict": { "enum": ["positive", "negative", "insufficient_evidence"] },
+        "score": { "type": ["number", "null"] },
+        "confidence": { "type": ["number", "null"] },
+        "coverage": { "type": "number", "description": "证据覆盖度 = 非 unknown 的权重和 / 总权重和" }
+      },
+      "additionalProperties": false
+    },
+    "dimension_group": {
+      "type": "object",
+      "required": ["assessors", "aggregate"],
+      "properties": {
+        "assessors": { "type": "array", "items": { "$ref": "#/definitions/assessor_result" } },
+        "aggregate": { "$ref": "#/definitions/aggregate" }
+      },
+      "additionalProperties": false
+    },
+    "site_assessment": {
+      "type": "object",
+      "required": ["position", "wildtype", "mutant", "assessors", "aggregate"],
+      "properties": {
+        "position": { "type": "integer" },
+        "wildtype": { "type": "string" },
+        "mutant": { "type": "string" },
+        "assessors": { "type": "array", "items": { "$ref": "#/definitions/assessor_result" } },
+        "aggregate": { "$ref": "#/definitions/aggregate" }
+      },
+      "additionalProperties": false
+    },
+    "ranking_entry": {
+      "type": "object",
+      "required": ["target", "coverage", "verdict"],
+      "properties": {
+        "target": { "type": "string", "description": "uniprot_accession（基因级）或 位点标识" },
+        "score": { "type": ["number", "null"] },
+        "confidence": { "type": ["number", "null"] },
+        "coverage": { "type": "number" },
+        "verdict": { "enum": ["positive", "negative", "insufficient_evidence"] }
+      },
+      "additionalProperties": false
+    }
+  }
+}

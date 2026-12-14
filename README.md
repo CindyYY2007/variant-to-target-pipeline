@@ -8,8 +8,10 @@
 
 - ✅ **`variant_fetcher`（已实现）**：给出基因 → 自动从 UniProt/ClinVar 拉取致病位点，并附带参考蛋白氨基酸序列。
 - ✅ **`structure_modeling`（已实现）**：获取野生型结构 + 逐突变局部结构影响预测（ΔΔG），打分引擎为 FoldX（需自行下载二进制，见下文）。
+- ✅ **`target_validation`（已实现）**：基于 ΔΔG 的初筛 + 空间热点聚类，产出优先位点/靶点清单。
+- ✅ **`target_assessment`（已实现）**：对初筛后的靶点做可成药性/安全性/特异性三值评估（复筛），离线数据快照见 `data/sources/README.md`。
 - ✅ **`webapp`（已实现）**：本地网页控制台，输入基因名并可视化通报流水线状态与结果。
-- ⏳ 其余模块（`target_validation` / `virtual_screening` / `reporting`）为**框架占位**，CLI 抛 `NotImplementedError`。
+- ⏳ 其余模块（`virtual_screening` / `reporting`）为**框架占位**，CLI 抛 `NotImplementedError`。
 
 ## 目录结构
 
@@ -20,11 +22,15 @@ bin/foldx/        # FoldX 二进制接入目录（README.md 含下载说明）
 modules/          # 独立子项目（每个模块语言/依赖独立）
   variant_fetcher/    # 已实现：基因 → 致病位点（含蛋白序列）
   structure_modeling/ # 已实现：WT 结构 + 逐突变 ΔΔG
+  target_validation/  # 已实现：ΔΔG 初筛 + 空间热点聚类
+  target_assessment/  # 已实现：可成药性/安全性/特异性三值评估（复筛）
   webapp/             # 已实现：本地网页控制台（控制面）
-  target_validation/  # 占位
   virtual_screening/  # 占位
   reporting/          # 占位
   mock_bash_module/   # 非 Python 示例（占位，验证契约语言无关）
+molecules/        # 化合物库（虚拟筛选输入，待填充）
+references/       # 调研笔记
+data/sources/     # target_assessment 的离线数据快照（下载说明见其 README）
 workflows/Snakefile    # Snakemake 工作流
 configs/default.yaml   # 运行配置
 tests/                 # 测试
@@ -97,4 +103,6 @@ run-structure-modeling \
 snakemake --cores 1
 ```
 
-完整的分步执行计划见 `plan.md`（Step 0 ~ Step 5）。
+> 注：`virtual_screening` / `reporting` 尚未实现，端到端目前只能跑通前半段（变异 → 结构 → 靶点初筛）。
+
+完整的分步执行计划见 `plan.md` §6。
