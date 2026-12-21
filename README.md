@@ -1,108 +1,143 @@
 # drug-discovery-pipeline
 
-基因突变 → 药物发现的自动化科研流水线。
+一条**从「基因突变位点」到「候选药物靶点」的自动化科研流水线**。
 
-核心架构：**数据流驱动 (Dataflow) + 控制面/数据面分离 + Monorepo 多子项目**。模块间通过 JSON 文件（路径）通信，Snakemake 编排 DAG；数据契约以 JSON Schema 为 SSOT，支持多语言扩展。详见 `plan.md`。
+输入一个基因名（如 `KRT14`），它自动完成：
 
-## 当前状态
+```
+基因 → ①变异拉取 → ②结构建模 → ③靶点初筛 → ④靶点复筛 → ⑤虚拟筛选(待) → ⑥报告(待)
+```
 
-- ✅ **`variant_fetcher`（已实现）**：给出基因 → 自动从 UniProt/ClinVar 拉取致病位点，并附带参考蛋白氨基酸序列。
-- ✅ **`structure_modeling`（已实现）**：获取野生型结构 + 逐突变局部结构影响预测（ΔΔG），打分引擎为 FoldX（需自行下载二进制，见下文）。
-- ✅ **`target_validation`（已实现）**：基于 ΔΔG 的初筛 + 空间热点聚类，产出优先位点/靶点清单。
-- ✅ **`target_assessment`（已实现）**：对初筛后的靶点做可成药性/安全性/特异性三值评估（复筛），离线数据快照见 `data/sources/README.md`。
-- ✅ **`webapp`（已实现）**：本地网页控制台，输入基因名并可视化通报流水线状态与结果。
-- ⏳ 其余模块（`virtual_screening` / `reporting`）为**框架占位**，CLI 抛 `NotImplementedError`。
+前 4 步已实现：它会从 UniProt/ClinVar 拉出该基因的致病位点，预测每个位点的结构影响，筛出优先靶点，最后用**多源证据（数据库 + 结构口袋检测）**给出「这个靶点能不能成药、安全性如何、下一步往哪个方向成药」的判断，并在网页上以**置顶报告**的形式呈现。
+
+## 核心特点
+
+- **模块化**：每个步骤是一个独立子项目（`modules/`），通过 **JSON 文件路径**通信，互不 import，可单独开发/替换。
+- **数据契约驱动**：模块间传什么数据，由 `schemas/` 里的 JSON Schema 统一约定（单一事实来源）。
+- **多语言友好**：契约是语言无关的 JSON Schema，未来可用 Rust/Go 等实现任意模块。
+- **可复现**：产物带校验和与来源溯源，Snakemake 编排 DAG。
+
+## 快速上手
+
+### 1. 装环境
+
+需要 Python 3.10+。
+
+```bash
+# 创建虚拟环境（可选但推荐）
+python3 -m venv .venv
+source .venv/bin/activate
+
+# 安装所有模块（可编辑模式）
+make install
+```
+
+> 也可以不用 make：逐个 `pip install -e contracts/python`、`pip install -e modules/<模块名>`。
+
+### 2. 准备两个外部工具（结构建模需要）
+
+| 工具 | 用途 | 怎么装 |
+|---|---|---|
+| **FoldX** | 结构建模的 ΔΔG 打分引擎（学术许可） | 按 `bin/foldx/README.md` 下载，放入 `bin/foldx/` |
+| **fpocket** | 复筛的「可成药口袋」检测（GPL 开源） | 按 `bin/fpocket/README.md` 源码编译，放入 `bin/fpocket/` |
+
+> 没装 FoldX 时，「结构建模」阶段会失败；没装 fpocket 时，「口袋」这个评估角度会显示「无数据」，不影响其它评估。
+
+### 3. 准备离线数据快照（复筛需要）
+
+复筛阶段要查几个公开数据库。快照放在 `data/sources/`，用脚本一键构建：
+
+```bash
+python scripts/build_sources.py all
+```
+
+详见 `data/sources/README.md`（含每个数据源的下载地址和格式）。缺哪个快照，对应评估角度就显示「无数据」。
+
+### 4. 启动网页控制台
+
+```bash
+python -m webapp
+```
+
+浏览器打开 <http://127.0.0.1:8000>，顶部输入基因名（如 `KRT14`），点「运行」，就能看到：
+
+- 流水线各阶段的实时进度；
+- 一个**置顶的「分析报告」**：综合结论 + 可成药性/安全性逐条解读 + 成药方向建议 + 证据覆盖度；
+- 下方各阶段的详细结果表（突变列表、ΔΔG、靶点排序、复筛评估）。
+
+可以连续跑多个基因，顶部「已跑基因」列表点一下就能切换查看；「只清当前基因」「清空所有」两个按钮分别清理。
 
 ## 目录结构
 
 ```
-schemas/          # 语言无关的 JSON Schema 数据契约（SSOT）
-contracts/python/ # 契约的 Python 生成目标 + 共享运行时（runtime.py）
-bin/foldx/        # FoldX 二进制接入目录（README.md 含下载说明）
-modules/          # 独立子项目（每个模块语言/依赖独立）
-  variant_fetcher/    # 已实现：基因 → 致病位点（含蛋白序列）
-  structure_modeling/ # 已实现：WT 结构 + 逐突变 ΔΔG
-  target_validation/  # 已实现：ΔΔG 初筛 + 空间热点聚类
-  target_assessment/  # 已实现：可成药性/安全性/特异性三值评估（复筛）
-  webapp/             # 已实现：本地网页控制台（控制面）
-  virtual_screening/  # 占位
-  reporting/          # 占位
-  mock_bash_module/   # 非 Python 示例（占位，验证契约语言无关）
-molecules/        # 化合物库（虚拟筛选输入，待填充）
-references/       # 调研笔记
-data/sources/     # target_assessment 的离线数据快照（下载说明见其 README）
-workflows/Snakefile    # Snakemake 工作流
-configs/default.yaml   # 运行配置
-tests/                 # 测试
+schemas/            # 数据契约（JSON Schema，单一事实来源）
+contracts/python/   # 契约生成的 Python 模型 + 共享运行时
+modules/            # 各模块（独立子项目）
+  variant_fetcher/      # ① 变异拉取
+  structure_modeling/   # ② 结构建模（FoldX）
+  target_validation/    # ③ 靶点初筛
+  target_assessment/    # ④ 靶点复筛
+  webapp/               # 网页控制台
+  virtual_screening/    # ⑤ 占位
+  reporting/            # ⑥ 占位
+configs/            # 运行配置（default.yaml + target_assessment.yaml）
+data/sources/       # 离线数据快照
+workflows/          # Snakemake 工作流
+tests/              # 测试
+outputs/            # 运行产物（按基因分目录，Git 忽略）
 ```
 
-## 快速开始
+## 各模块一句话
 
-### 安装
+| 模块 | 做什么 |
+|---|---|
+| `variant_fetcher` | 基因 → 致病位点（Pathogenic/Likely pathogenic + UniProt 审编）+ 参考蛋白序列 |
+| `structure_modeling` | 取野生型结构（AlphaFold），逐突变算 ΔΔG（FoldX） |
+| `target_validation` | 按 ΔΔG 初筛排序 + 空间热点聚类 |
+| `target_assessment` | 可成药性/安全性/特异性三值评估（positive/negative/unknown）+ 成药方向 |
+| `webapp` | 本地网页控制台 |
+| `virtual_screening` / `reporting` | 待实现（占位） |
+
+## 命令行方式
+
+不想用网页的话，也可以逐个模块跑（每个模块注册了全局命令）：
 
 ```bash
-# 安装共享契约包与各模块（可编辑模式）
-make install
+# ① 变异拉取
+run-variant-fetcher --gene KRT14 --output-dir outputs/KRT14/variant_fetcher
+
+# ② 结构建模（消费上一步）
+run-structure-modeling --input outputs/KRT14/variant_fetcher/variant_input.json \
+  --output-dir outputs/KRT14/structure_modeling
+
+# ③ 靶点初筛
+run-target-validation \
+  --input outputs/KRT14/variant_fetcher/variant_input.json \
+  --scores outputs/KRT14/structure_modeling/scores.json \
+  --output-dir outputs/KRT14/target_validation
+
+# ④ 靶点复筛
+run-target-assessment \
+  --input outputs/KRT14/target_validation/prioritized_variants.json \
+  --structure-manifest outputs/KRT14/structure_modeling/manifest.json \
+  --output-dir outputs/KRT14/target_assessment \
+  --plan configs/target_assessment.yaml \
+  --sources-dir data/sources
 ```
 
-### 网页控制台（Web UI）
-
-提供本地网页，输入基因名并可视化通报流水线各阶段状态与结果。
-
-**运行方法：**
-
-```bash
-# 进入项目根目录，启动本地服务（默认 http://127.0.0.1:8000）
-python -m webapp
-# 或
-uvicorn webapp.main:app --reload
-```
-
-**使用指南：**
-
-1. 浏览器打开 <http://127.0.0.1:8000>。
-2. 顶部输入框填入基因名（如 `KRT14`），点击「运行」。
-3. 页面展示 5 个流水线阶段：变异拉取 → 靶点验证 → 结构建模 → 虚拟筛选 → 报告。
-   - 已实现的「变异拉取 / 结构建模」实时显示「运行中 / 完成 / 失败」；
-   - 未实现的阶段显示灰色「未实现」。
-4. 顶部「已完成」摘要显示 `outputs/` 下已完成的**基因及其完成阶段**。
-5. 完成后，下方展示「致病突变列表」与「结构影响（ΔΔG）」两张结果表；若某阶段失败，「错误信息」面板会显示具体原因。
-6. 点击「清空 outputs」可一键清空所有产物，重新开始。
-
-**FoldX 依赖：** 结构建模的打分引擎使用 FoldX（学术许可，无法自动下载）。请按 `bin/foldx/README.md` 的说明下载并放入 `bin/foldx/`（含 `foldx` 可执行文件与 `rotabase.txt`），否则「结构建模」阶段会因缺少二进制而失败。
-
-### 命令行运行 variant_fetcher
-
-```bash
-# 拉取 KRT14 的 Pathogenic / Likely pathogenic 且 UniProt 已审编位点
-run-variant-fetcher --gene KRT14 --output-dir outputs/variant_fetcher
-
-# 等价地，指定物种与临床意义白名单
-run-variant-fetcher \
-  --gene KRT14 \
-  --organism 9606 \
-  --significance Pathogenic \
-  --significance "Likely pathogenic" \
-  --output-dir outputs/variant_fetcher
-```
-
-产出 `outputs/variant_fetcher/variant_input.json`（符合 `schemas/variant_input.schema.json`）。
-
-### 命令行运行 structure_modeling
-
-```bash
-# 消费上一步产物，取 WT 结构并逐突变算 ΔΔG
-run-structure-modeling \
-  --input outputs/variant_fetcher/variant_input.json \
-  --output-dir outputs/structure_modeling
-```
-
-### 端到端工作流
+或用 Snakemake 一次跑通（在 `configs/default.yaml` 里改 `variant_fetcher.gene`）：
 
 ```bash
 snakemake --cores 1
 ```
 
-> 注：`virtual_screening` / `reporting` 尚未实现，端到端目前只能跑通前半段（变异 → 结构 → 靶点初筛）。
+## 测试
 
-完整的分步执行计划见 `plan.md` §6。
+```bash
+make test   # 或 pytest
+```
+
+## 更多
+
+- 架构与契约规范详见 `plan.md`。
+- 想参与开发/自定义配置，请看 `AGENT.md`。
