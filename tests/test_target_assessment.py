@@ -50,8 +50,8 @@ def test_registry_has_seven_assessors():
         "sasa",
         "pocket",
     }
-    assert sum(1 for a in ASSESSORS.values() if a.level == "gene") == 5
-    assert sum(1 for a in ASSESSORS.values() if a.level == "site") == 2
+    assert sum(1 for a in ASSESSORS.values() if a.level == "gene") == 6
+    assert sum(1 for a in ASSESSORS.values() if a.level == "site") == 1
 
 
 # --- 三值聚合 ---

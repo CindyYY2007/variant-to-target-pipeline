@@ -12,13 +12,13 @@ dimensions:
   druggability:
     - { assessor: druggability_ttd,  weight: 1.0 }
     - { assessor: target_class_pfam, weight: 0.8 }
+    - { assessor: pocket,            weight: 0.5 }   # fpocket 口袋检测（结构计算模型）
   safety:
     - { assessor: essentiality_depmap, weight: 1.0 }
     - { assessor: expression_gtex,     weight: 0.7 }
     - { assessor: paralogs_ensembl,    weight: 0.6 }
   specificity:
     - { assessor: sasa,   weight: 0.4 }
-    - { assessor: pocket, weight: 0.5 }   # fpocket 未接入，返回 unknown
 
 sources:
   ttd:

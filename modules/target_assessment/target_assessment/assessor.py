@@ -54,12 +54,16 @@ class SiteInfo:
 
 @dataclass
 class AssessContext:
-    """评估上下文：gene 级只用 gene 字段；site 级额外带 ``site``。"""
+    """评估上下文：gene 级只用 gene 字段；site 级额外带 ``site``。
+
+    ``structure_path``：野生型结构（PDB）路径，供 gene 级结构计算（如 pocket/fpocket）使用。
+    """
 
     gene_symbol: str
     uniprot_accession: str
     sources: Dict[str, Any]  # 数据源名 -> DataSource
     site: Optional[SiteInfo] = None
+    structure_path: Optional[str] = None
 
 
 class Assessor(ABC):

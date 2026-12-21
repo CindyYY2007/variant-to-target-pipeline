@@ -10,6 +10,10 @@ bin/foldx/*
 !bin/foldx/README.md
 bin/foldx5_Linux_0.zip
 
+# fpocket（源码编译二进制，不提交；仅保留 README.md）
+bin/fpocket/*
+!bin/fpocket/README.md
+
 # Python
 __pycache__/
 *.py[cod]

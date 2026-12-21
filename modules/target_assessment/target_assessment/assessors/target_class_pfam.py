@@ -18,15 +18,22 @@ from ..assessor import (
 
 SOURCE = "target_class"
 
-# 结构蛋白/难成药类 -> negative；可成药类 -> positive（第一版启发式，可扩展）
+# 结构蛋白/难成药类 -> negative；可成药类 -> positive（人工整理，可扩展；口袋层面由 pocket assessor 用 fpocket 补足）
 UNDRUGGABLE_DOMAINS = {
     "PF00038",  # intermediate filament（keratin 等）
     "PF00091",  # tubulin
     "PF01391",  # collagen
 }
 DRUGGABLE_DOMAINS = {
-    "PF00069",  # protein kinase
+    # 激酶类（最主要的小分子药物靶点家族）
+    "PF00069",  # protein kinase (Pkinase，丝/苏氨酸激酶)
+    "PF07714",  # protein tyrosine kinase (Pkinase_Tyr，酪氨酸激酶)
+    # 其它经典可成药家族
     "PF00001",  # 7tm_1（GPCR）
+    "PF00104",  # Hormone_recep（核受体配体结合域）
+    "PF00102",  # Y_phosphatase（蛋白酪氨酸磷酸酶）
+    "PF00026",  # Asp（天冬氨酸蛋白酶）
+    "PF00089",  # Trypsin（丝氨酸蛋白酶）
 }
 
 

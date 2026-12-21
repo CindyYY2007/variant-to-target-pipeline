@@ -75,7 +75,12 @@ def run(
     loc_lookup = _location_lookup(struct["scores"])
 
     # gene 级：按维度分组，同时收集 flat 结果用于综合排序
-    gene_ctx = AssessContext(gene_symbol=gene_symbol, uniprot_accession=accession, sources=sources)
+    gene_ctx = AssessContext(
+        gene_symbol=gene_symbol,
+        uniprot_accession=accession,
+        sources=sources,
+        structure_path=str(struct["structure"]) if struct.get("structure") else None,
+    )
     gene_by_dim: Dict[str, Dict[str, Any]] = {}
     flat_gene: List[Tuple[str, AssessorResult, float]] = []
     for dim, items in dims.items():
