@@ -43,10 +43,12 @@ def gene_dir(gene: str, outputs_root: Path = DEFAULT_OUTPUTS) -> Path:
 
 
 def list_genes(outputs_root: Path = DEFAULT_OUTPUTS) -> List[str]:
-    """扫描 outputs/ 下所有已跑过的基因（目录名即基因名），按字典序返回。"""
+    """扫描 outputs/ 下所有已跑过的基因（目录名即基因名），按「最近修改优先」返回。"""
     if not outputs_root.exists():
         return []
-    return sorted(p.name for p in outputs_root.iterdir() if p.is_dir())
+    dirs = [p for p in outputs_root.iterdir() if p.is_dir()]
+    dirs.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return [p.name for p in dirs]
 
 
 def file_status(stage: Stage, gene: str, outputs_root: Path = DEFAULT_OUTPUTS) -> str:

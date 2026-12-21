@@ -94,6 +94,10 @@ function bindGeneChips() {
 async function pollStatus() {
   const resp = await fetch(statusUrl());
   const data = await resp.json();
+  // 首次加载（currentGene 为空）时，自动选中最近跑的基因
+  if (!currentGene && data.current_gene) {
+    currentGene = data.current_gene;
+  }
   renderStages(data.stages);
   renderSummary(data.summary, data.stages);
   renderGenesList(data.genes);

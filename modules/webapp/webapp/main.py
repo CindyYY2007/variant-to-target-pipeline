@@ -118,8 +118,8 @@ async def _run_job(gene: str) -> None:
 
 @app.get("/api/status")
 def get_status(gene: Optional[str] = None) -> Dict[str, Any]:
-    g = gene or CURRENT_GENE
     genes = status.list_genes()
+    g = gene or CURRENT_GENE or (genes[0] if genes else None)
     stages = [{"id": s.id, "name": s.name, "status": _stage_status(s, g)} for s in status.STAGES]
     summary = status.read_summary(g) if g else {"gene": None, "done_stages": []}
     if g:
@@ -147,7 +147,8 @@ def clear(gene: Optional[str] = None) -> JSONResponse:
 
 @app.get("/api/results")
 def get_results(gene: Optional[str] = None) -> Dict[str, Any]:
-    g = gene or CURRENT_GENE
+    genes = status.list_genes()
+    g = gene or CURRENT_GENE or (genes[0] if genes else None)
     if not g:
         return {}
     return status.read_results(g)

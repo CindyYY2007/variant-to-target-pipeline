@@ -35,7 +35,7 @@ def test_list_genes(tmp_path):
     (tmp_path / "KRT14").mkdir()
     (tmp_path / "EGFR").mkdir()
     (tmp_path / ".gitkeep").write_text("", encoding="utf-8")
-    assert status.list_genes(tmp_path) == ["EGFR", "KRT14"]
+    assert set(status.list_genes(tmp_path)) == {"EGFR", "KRT14"}
 
 
 def test_read_results(tmp_path):
