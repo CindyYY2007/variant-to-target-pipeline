@@ -16,12 +16,15 @@
     <label for="gene">基因名</label>
     <input id="gene" type="text" placeholder="例如 KRT14" autocomplete="off" />
     <button id="run-btn">运行</button>
-    <button id="clear-btn" class="danger">清空 outputs</button>
+    <button id="clear-gene-btn" class="danger">只清当前基因</button>
+    <button id="clear-btn" class="danger">清空所有</button>
     <span id="job-hint" class="hint"></span>
+    <span id="gene-error" class="gene-error hidden"></span>
   </section>
 
   <section class="summary-wrap">
     <div id="summary" class="summary"></div>
+    <div id="genes-list" class="genes-list"></div>
   </section>
 
   <section id="report-wrap" class="report-wrap hidden">
@@ -29,6 +32,7 @@
       <h2>📊 分析报告</h2>
       <div id="report-headline" class="report-headline"></div>
       <div id="report-dimensions"></div>
+      <div id="report-direction"></div>
       <div id="report-coverage"></div>
       <div id="report-caveats"></div>
     </div>

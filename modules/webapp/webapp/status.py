@@ -1,6 +1,7 @@
 """流水线状态与结果读取（只读，不触发计算）。
 
-依据 ``outputs/`` 下的产物文件推断各阶段状态，并读取结果 JSON 供前端渲染。
+依据 ``outputs/<基因>/`` 下的产物文件推断各阶段状态，并读取结果 JSON 供前端渲染。
+多基因：``outputs/`` 下每个子目录是一个已跑过的基因。
 """
 
 from __future__ import annotations
@@ -36,9 +37,21 @@ STAGES: List[Stage] = [
 ]
 
 
-def file_status(stage: Stage, outputs_root: Path = DEFAULT_OUTPUTS) -> str:
-    """依据文件推断某阶段状态：done / failed / pending。"""
-    d = outputs_root / stage.output_dir
+def gene_dir(gene: str, outputs_root: Path = DEFAULT_OUTPUTS) -> Path:
+    """某基因的输出根目录（outputs/<基因>/）。"""
+    return outputs_root / gene
+
+
+def list_genes(outputs_root: Path = DEFAULT_OUTPUTS) -> List[str]:
+    """扫描 outputs/ 下所有已跑过的基因（目录名即基因名），按字典序返回。"""
+    if not outputs_root.exists():
+        return []
+    return sorted(p.name for p in outputs_root.iterdir() if p.is_dir())
+
+
+def file_status(stage: Stage, gene: str, outputs_root: Path = DEFAULT_OUTPUTS) -> str:
+    """依据文件推断某基因某阶段状态：done / failed / pending。"""
+    d = gene_dir(gene, outputs_root) / stage.output_dir
     if (d / stage.output_file).exists():
         return "done"
     if (d / "error.json").exists():
@@ -53,30 +66,29 @@ def read_json(path: Path) -> Optional[Dict[str, Any]]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def read_results(outputs_root: Path = DEFAULT_OUTPUTS) -> Dict[str, Any]:
-    """读取当前结果（variant_input / scores / 排名清单 / 评估 / manifest / error / 报告），缺失为 null。"""
-    assessment_scores = read_json(outputs_root / "target_assessment" / "assessment_scores.json")
+def read_results(gene: str, outputs_root: Path = DEFAULT_OUTPUTS) -> Dict[str, Any]:
+    """读取某基因的结果（variant_input / scores / 排名清单 / 评估 / manifest / error / 报告），缺失为 null。"""
+    gd = gene_dir(gene, outputs_root)
+    assessment_scores = read_json(gd / "target_assessment" / "assessment_scores.json")
     return {
-        "variant_input": read_json(outputs_root / "variant_fetcher" / "variant_input.json"),
-        "scores": read_json(outputs_root / "structure_modeling" / "scores.json"),
-        "structure_manifest": read_json(outputs_root / "structure_modeling" / "manifest.json"),
-        "ranked": read_json(outputs_root / "target_validation" / "prioritized_variants.json"),
-        "target_manifest": read_json(outputs_root / "target_validation" / "manifest.json"),
+        "variant_input": read_json(gd / "variant_fetcher" / "variant_input.json"),
+        "scores": read_json(gd / "structure_modeling" / "scores.json"),
+        "structure_manifest": read_json(gd / "structure_modeling" / "manifest.json"),
+        "ranked": read_json(gd / "target_validation" / "prioritized_variants.json"),
+        "target_manifest": read_json(gd / "target_validation" / "manifest.json"),
         "assessment_scores": assessment_scores,
-        "assessment_manifest": read_json(outputs_root / "target_assessment" / "manifest.json"),
+        "assessment_manifest": read_json(gd / "target_assessment" / "manifest.json"),
         "report": interpret(assessment_scores),
-        "variant_error": read_json(outputs_root / "variant_fetcher" / "error.json"),
-        "structure_error": read_json(outputs_root / "structure_modeling" / "error.json"),
-        "target_error": read_json(outputs_root / "target_validation" / "error.json"),
-        "assessment_error": read_json(outputs_root / "target_assessment" / "error.json"),
+        "variant_error": read_json(gd / "variant_fetcher" / "error.json"),
+        "structure_error": read_json(gd / "structure_modeling" / "error.json"),
+        "target_error": read_json(gd / "target_validation" / "error.json"),
+        "assessment_error": read_json(gd / "target_assessment" / "error.json"),
     }
 
 
-def read_summary(outputs_root: Path = DEFAULT_OUTPUTS) -> Dict[str, Any]:
-    """汇总 outputs 下已完成内容：基因名 + 已完成阶段 id 列表。"""
-    vi = read_json(outputs_root / "variant_fetcher" / "variant_input.json")
-    gene = vi.get("gene_symbol") if vi else None
+def read_summary(gene: str, outputs_root: Path = DEFAULT_OUTPUTS) -> Dict[str, Any]:
+    """汇总某基因已完成阶段。"""
     done_stages = [
-        s.id for s in STAGES if s.implemented and file_status(s, outputs_root) == "done"
+        s.id for s in STAGES if s.implemented and file_status(s, gene, outputs_root) == "done"
     ]
     return {"gene": gene, "done_stages": done_stages}

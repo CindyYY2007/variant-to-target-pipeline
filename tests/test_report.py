@@ -57,6 +57,8 @@ def test_interpret_druggable_gene():
     assert len(r["dimensions"][0]["evidences"]) == 3
     # 两个 negative（expression + paralogs）→ 2 条 caveats
     assert len(r["caveats"]) == 2
+    # TTD positive → 方向为「药物优化 / 重定位」
+    assert r["direction"]["label"] == "药物优化 / 重定位"
 
 
 def test_interpret_structural_protein():

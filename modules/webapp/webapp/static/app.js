@@ -13,6 +13,16 @@ const STATUS_ICON = {
   not_implemented: "⬜",
 };
 
+// 当前查看的基因（null = 尚未查看任何基因）
+let currentGene = null;
+
+function statusUrl() {
+  return currentGene ? "/api/status?gene=" + encodeURIComponent(currentGene) : "/api/status";
+}
+function resultsUrl() {
+  return currentGene ? "/api/results?gene=" + encodeURIComponent(currentGene) : "/api/results";
+}
+
 function label(s) {
   return STATUS_LABEL[s] || s;
 }
@@ -36,7 +46,7 @@ function renderSummary(summary, stages) {
   const el = document.getElementById("summary");
   if (!summary || !summary.gene || !summary.done_stages || !summary.done_stages.length) {
     el.className = "summary empty-summary";
-    el.textContent = "当前 outputs 下暂无已完成内容";
+    el.textContent = "当前基因下暂无已完成阶段";
     return;
   }
   el.className = "summary";
@@ -52,16 +62,47 @@ function renderSummary(summary, stages) {
     doneNames.map((n) => '<span class="chip">' + n + " ✅</span>").join(" ");
 }
 
+function renderGenesList(genes) {
+  const el = document.getElementById("genes-list");
+  if (!genes || !genes.length) {
+    el.classList.add("hidden");
+    return;
+  }
+  el.classList.remove("hidden");
+  el.innerHTML =
+    '<span class="genes-label">已跑基因：</span>' +
+    genes
+      .map((g) => {
+        const active = g === currentGene ? " gene-chip-active" : "";
+        return '<span class="gene-chip' + active + '" data-gene="' + g + '">' + g + "</span>";
+      })
+      .join("");
+}
+
+function bindGeneChips() {
+  document.querySelectorAll(".gene-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const g = chip.getAttribute("data-gene");
+      if (g && g !== currentGene) {
+        currentGene = g;
+        tick();
+      }
+    });
+  });
+}
+
 async function pollStatus() {
-  const resp = await fetch("/api/status");
+  const resp = await fetch(statusUrl());
   const data = await resp.json();
   renderStages(data.stages);
   renderSummary(data.summary, data.stages);
+  renderGenesList(data.genes);
+  bindGeneChips();
   const hint = document.getElementById("job-hint");
   if (data.job.running) {
     hint.textContent = "运行中（基因：" + data.job.gene + "）";
-  } else if (data.job.gene) {
-    hint.textContent = "上次运行基因：" + data.job.gene;
+  } else if (currentGene) {
+    hint.textContent = "当前查看基因：" + currentGene;
   } else {
     hint.textContent = "";
   }
@@ -69,7 +110,7 @@ async function pollStatus() {
 }
 
 async function loadResults() {
-  const resp = await fetch("/api/results");
+  const resp = await fetch(resultsUrl());
   const data = await resp.json();
   renderReport(data.report);
   renderVariant(data.variant_input);
@@ -77,7 +118,18 @@ async function loadResults() {
   renderRanked(data.ranked);
   renderHotspots(data.ranked);
   renderAssessment(data.assessment_scores);
+  renderGeneError(data.variant_error);
   renderErrors(data.variant_error, data.structure_error, data.target_error, data.assessment_error);
+}
+
+function renderGeneError(verr) {
+  const el = document.getElementById("gene-error");
+  if (verr && (verr.error_message || "").indexOf("未找到") >= 0) {
+    el.textContent = "⚠️ " + verr.error_message;
+    el.classList.remove("hidden");
+  } else {
+    el.classList.add("hidden");
+  }
 }
 
 function renderVariant(vi) {
@@ -288,6 +340,17 @@ function renderReport(report) {
   }).join("");
   document.getElementById("report-dimensions").innerHTML = dims;
 
+  const dir = report.direction;
+  if (dir) {
+    document.getElementById("report-direction").innerHTML =
+      '<div class="direction-box">' +
+      '<div class="direction-head">🧭 成药方向：<strong>' + dir.label + "</strong></div>" +
+      '<div class="direction-detail">' + dir.detail + "</div>" +
+      "</div>";
+  } else {
+    document.getElementById("report-direction").innerHTML = "";
+  }
+
   const pct = Math.round((report.coverage || 0) * 100);
   document.getElementById("report-coverage").innerHTML =
     '<div class="coverage-head">证据完整度：<strong>' + report.coverage_label + "</strong>（" + pct + "%）</div>" +
@@ -338,10 +401,33 @@ document.getElementById("run-btn").addEventListener("click", async () => {
     alert("启动失败");
     return;
   }
+  currentGene = gene;
+  document.getElementById("gene-error").classList.add("hidden");
+});
+
+document.getElementById("clear-gene-btn").addEventListener("click", async () => {
+  if (!currentGene) {
+    alert("没有当前基因可清");
+    return;
+  }
+  if (!confirm("确定清空基因 " + currentGene + " 的所有产物吗？")) {
+    return;
+  }
+  const resp = await fetch("/api/clear?gene=" + encodeURIComponent(currentGene), { method: "POST" });
+  if (resp.status === 409) {
+    alert("任务运行中，无法清空");
+    return;
+  }
+  if (!resp.ok) {
+    alert("清空失败");
+    return;
+  }
+  currentGene = null;
+  await tick();
 });
 
 document.getElementById("clear-btn").addEventListener("click", async () => {
-  if (!confirm("确定清空 outputs/ 下的所有产物吗？")) {
+  if (!confirm("确定清空 outputs/ 下所有基因的产物吗？")) {
     return;
   }
   const resp = await fetch("/api/clear", { method: "POST" });
@@ -353,13 +439,14 @@ document.getElementById("clear-btn").addEventListener("click", async () => {
     alert("清空失败");
     return;
   }
+  currentGene = null;
   await tick();
 });
 
 async function tick() {
   try {
     await pollStatus();
-    await loadResults(); // 每次轮询都刷新结果，变异拉取完成即可见突变表
+    await loadResults();
   } catch (e) {
     /* 忽略偶发网络错误 */
   }

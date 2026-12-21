@@ -1,6 +1,7 @@
 """后台触发已实现模块 CLI（子进程），不 import 模块内部实现，保持模块独立。
 
 日志重定向到 ``webapp.log``，交由 ``/api/logs/{stage}`` 读取。
+输出按基因组织：``outputs/<基因>/<阶段>/``。
 """
 
 from __future__ import annotations
@@ -8,7 +9,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from .status import DEFAULT_OUTPUTS, PROJECT_ROOT
+from .status import DEFAULT_OUTPUTS, PROJECT_ROOT, gene_dir
 
 VARIANT_DIR = "variant_fetcher"
 STRUCTURE_DIR = "structure_modeling"
@@ -48,17 +49,18 @@ def _run(cmd: list[str], log_path: Path) -> int:
 
 def run_variant_fetcher(gene: str, outputs_root: Path = DEFAULT_OUTPUTS) -> int:
     """触发 variant_fetcher CLI，返回退出码。"""
-    out = outputs_root / VARIANT_DIR
+    out = gene_dir(gene, outputs_root) / VARIANT_DIR
     return _run(
         ["run-variant-fetcher", "--gene", gene, "--output-dir", str(out)],
         out / "webapp.log",
     )
 
 
-def run_structure_modeling(outputs_root: Path = DEFAULT_OUTPUTS) -> int:
+def run_structure_modeling(gene: str, outputs_root: Path = DEFAULT_OUTPUTS) -> int:
     """触发 structure_modeling CLI（消费上一步的 variant_input.json），返回退出码。"""
-    out = outputs_root / STRUCTURE_DIR
-    variant_input = outputs_root / VARIANT_DIR / "variant_input.json"
+    gd = gene_dir(gene, outputs_root)
+    out = gd / STRUCTURE_DIR
+    variant_input = gd / VARIANT_DIR / "variant_input.json"
     return _run(
         [
             "run-structure-modeling",
@@ -74,11 +76,12 @@ def run_structure_modeling(outputs_root: Path = DEFAULT_OUTPUTS) -> int:
     )
 
 
-def run_target_validation(outputs_root: Path = DEFAULT_OUTPUTS) -> int:
+def run_target_validation(gene: str, outputs_root: Path = DEFAULT_OUTPUTS) -> int:
     """触发 target_validation CLI（消费 variant_input.json + scores.json），返回退出码。"""
-    out = outputs_root / TARGET_DIR
-    variant_input = outputs_root / VARIANT_DIR / "variant_input.json"
-    scores = outputs_root / STRUCTURE_DIR / "scores.json"
+    gd = gene_dir(gene, outputs_root)
+    out = gd / TARGET_DIR
+    variant_input = gd / VARIANT_DIR / "variant_input.json"
+    scores = gd / STRUCTURE_DIR / "scores.json"
     return _run(
         [
             "run-target-validation",
@@ -93,11 +96,12 @@ def run_target_validation(outputs_root: Path = DEFAULT_OUTPUTS) -> int:
     )
 
 
-def run_target_assessment(outputs_root: Path = DEFAULT_OUTPUTS) -> int:
+def run_target_assessment(gene: str, outputs_root: Path = DEFAULT_OUTPUTS) -> int:
     """触发 target_assessment CLI（消费 prioritized_variants + structure manifest），返回退出码。"""
-    out = outputs_root / ASSESSMENT_DIR
-    prioritized = outputs_root / TARGET_DIR / "prioritized_variants.json"
-    structure_manifest = outputs_root / STRUCTURE_DIR / "manifest.json"
+    gd = gene_dir(gene, outputs_root)
+    out = gd / ASSESSMENT_DIR
+    prioritized = gd / TARGET_DIR / "prioritized_variants.json"
+    structure_manifest = gd / STRUCTURE_DIR / "manifest.json"
     return _run(
         [
             "run-target-assessment",

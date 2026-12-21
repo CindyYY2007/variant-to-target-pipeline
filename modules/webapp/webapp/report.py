@@ -103,6 +103,39 @@ _SENTENCE = {
 }
 
 
+def _drug_direction(druggability_dim: Optional[Dict[str, Any]]) -> Dict[str, str]:
+    """基于可成药性维度的子信号，给出「下一步成药方向」建议。"""
+    assessors = {a.get("assessor"): a for a in (druggability_dim or {}).get("assessors", [])}
+    ttd = assessors.get("druggability_ttd", {})
+    cls = assessors.get("target_class_pfam", {})
+    pocket = assessors.get("pocket", {})
+
+    if ttd.get("verdict") == "positive":
+        return {
+            "label": "药物优化 / 重定位",
+            "detail": "该靶点已有药物记录，成药方向是药物优化或新适应症重定位。",
+        }
+    if cls.get("verdict") == "positive":
+        return {
+            "label": "小分子抑制剂 / 调节剂",
+            "detail": "属于可成药蛋白家族，可开发小分子抑制剂或调节剂。",
+        }
+    if pocket.get("verdict") == "positive":
+        return {
+            "label": "小分子",
+            "detail": "结构上检出了可成药口袋，可考虑小分子，但建议先确认蛋白类别。",
+        }
+    if cls.get("verdict") == "negative":
+        return {
+            "label": "PROTAC / 反义 / 基因治疗",
+            "detail": "属于结构蛋白或难成药家族，经典小分子难以成药，可考虑 PROTAC（靶向蛋白降解）、反义寡核苷酸或基因治疗等替代模态。",
+        }
+    return {
+        "label": "待定",
+        "detail": "证据不足，建议先补齐结构、口袋、表达等数据，再判断成药方向。",
+    }
+
+
 def interpret(scores: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """把 assessment_scores 解读成报告；输入为 None 时返回 None。"""
     if not scores:
@@ -113,9 +146,12 @@ def interpret(scores: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     verdict = ranking.get("verdict", "insufficient_evidence")
     coverage = ranking.get("coverage", 0.0) or 0.0
 
+    gene_map = scores.get("gene") or {}
+    druggability_dim = gene_map.get("druggability")
+
     dimensions: List[Dict[str, Any]] = []
     caveats: List[str] = []
-    for dim_key, dim_info in (scores.get("gene") or {}).items():
+    for dim_key, dim_info in gene_map.items():
         assessors = dim_info.get("assessors", [])
         agg = dim_info.get("aggregate", {})
         dim_verdict = agg.get("verdict", "insufficient_evidence")
@@ -151,5 +187,6 @@ def interpret(scores: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         "coverage": coverage,
         "coverage_label": coverage_label,
         "dimensions": dimensions,
+        "direction": _drug_direction(druggability_dim),
         "caveats": caveats,
     }

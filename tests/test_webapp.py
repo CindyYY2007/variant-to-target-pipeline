@@ -1,4 +1,4 @@
-"""webapp 控制面测试：status 推断、runner 触发、API 端点。"""
+"""webapp 控制面测试：status 推断、runner 触发、API 端点（per-gene 结构）。"""
 
 from __future__ import annotations
 
@@ -15,35 +15,42 @@ from webapp.main import app
 
 def test_file_status_lifecycle(tmp_path):
     stage = status.STAGES[0]  # variant_fetcher
-    assert status.file_status(stage, tmp_path) == "pending"
+    assert status.file_status(stage, "KRT14", tmp_path) == "pending"
 
-    d = tmp_path / "variant_fetcher"
+    d = tmp_path / "KRT14" / "variant_fetcher"
     d.mkdir(parents=True)
     (d / "variant_input.json").write_text("{}", encoding="utf-8")
-    assert status.file_status(stage, tmp_path) == "done"
+    assert status.file_status(stage, "KRT14", tmp_path) == "done"
 
 
 def test_file_status_failed(tmp_path):
     stage = status.STAGES[0]
-    d = tmp_path / "variant_fetcher"
+    d = tmp_path / "KRT14" / "variant_fetcher"
     d.mkdir(parents=True)
     (d / "error.json").write_text("{}", encoding="utf-8")
-    assert status.file_status(stage, tmp_path) == "failed"
+    assert status.file_status(stage, "KRT14", tmp_path) == "failed"
+
+
+def test_list_genes(tmp_path):
+    (tmp_path / "KRT14").mkdir()
+    (tmp_path / "EGFR").mkdir()
+    (tmp_path / ".gitkeep").write_text("", encoding="utf-8")
+    assert status.list_genes(tmp_path) == ["EGFR", "KRT14"]
 
 
 def test_read_results(tmp_path):
-    vf = tmp_path / "variant_fetcher"
+    vf = tmp_path / "KRT14" / "variant_fetcher"
     vf.mkdir(parents=True)
     (vf / "variant_input.json").write_text(
-        '{"gene_symbol": "G", "variants": []}', encoding="utf-8"
+        '{"gene_symbol": "KRT14", "variants": []}', encoding="utf-8"
     )
-    sm = tmp_path / "structure_modeling"
+    sm = tmp_path / "KRT14" / "structure_modeling"
     sm.mkdir(parents=True)
     (sm / "scores.json").write_text(
         '{"structure_id": "P12345", "variant_scores": []}', encoding="utf-8"
     )
-    res = status.read_results(tmp_path)
-    assert res["variant_input"]["gene_symbol"] == "G"
+    res = status.read_results("KRT14", tmp_path)
+    assert res["variant_input"]["gene_symbol"] == "KRT14"
     assert res["scores"]["structure_id"] == "P12345"
     assert res["structure_manifest"] is None
 
@@ -65,8 +72,8 @@ def test_run_variant_fetcher(tmp_path, monkeypatch):
     cmd = calls[0]
     assert cmd[0] == "run-variant-fetcher"
     assert cmd[cmd.index("--gene") + 1] == "KRT14"
-    assert cmd[cmd.index("--output-dir") + 1] == str(tmp_path / "variant_fetcher")
-    assert (tmp_path / "variant_fetcher" / "webapp.log").read_text(encoding="utf-8") == "fake log\n"
+    assert cmd[cmd.index("--output-dir") + 1] == str(tmp_path / "KRT14" / "variant_fetcher")
+    assert (tmp_path / "KRT14" / "variant_fetcher" / "webapp.log").read_text(encoding="utf-8") == "fake log\n"
 
 
 def test_run_structure_modeling(tmp_path, monkeypatch):
@@ -77,11 +84,11 @@ def test_run_structure_modeling(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    rc = runner.run_structure_modeling(tmp_path)
+    rc = runner.run_structure_modeling("KRT14", tmp_path)
     assert rc == 0
     cmd = calls[0]
     assert cmd[0] == "run-structure-modeling"
-    assert cmd[cmd.index("--input") + 1] == str(tmp_path / "variant_fetcher" / "variant_input.json")
+    assert cmd[cmd.index("--input") + 1] == str(tmp_path / "KRT14" / "variant_fetcher" / "variant_input.json")
     assert "--scoring-engine" in cmd and "foldx" in cmd
 
 
@@ -103,16 +110,27 @@ def test_api_status_returns_six_stages():
         "virtual_screening",
         "reporting",
     ]
-    # 未实现阶段标灰
     by_id = {s["id"]: s for s in data["stages"]}
     assert by_id["target_assessment"]["status"] != "not_implemented"
     assert by_id["virtual_screening"]["status"] == "not_implemented"
     assert by_id["reporting"]["status"] == "not_implemented"
 
 
-def test_api_results_shape():
+def test_api_status_has_genes_list():
     client = TestClient(app)
-    resp = client.get("/api/results")
+    data = client.get("/api/status").json()
+    assert "genes" in data
+    assert "current_gene" in data
+
+
+def test_api_results_shape(tmp_path, monkeypatch):
+    monkeypatch.setattr(status, "DEFAULT_OUTPUTS", tmp_path)
+    vf = tmp_path / "KRT14" / "variant_fetcher"
+    vf.mkdir(parents=True)
+    (vf / "variant_input.json").write_text('{"gene_symbol": "KRT14", "variants": []}', encoding="utf-8")
+
+    client = TestClient(app)
+    resp = client.get("/api/results?gene=KRT14")
     assert resp.status_code == 200
     data = resp.json()
     assert set(data.keys()) == {
@@ -139,32 +157,43 @@ def test_api_index_serves_html():
 
 
 def test_read_summary(tmp_path):
-    vf = tmp_path / "variant_fetcher"
+    vf = tmp_path / "KRT14" / "variant_fetcher"
     vf.mkdir(parents=True)
     (vf / "variant_input.json").write_text(
         '{"gene_symbol": "KRT14", "variants": []}', encoding="utf-8"
     )
-    sm = tmp_path / "structure_modeling"
+    sm = tmp_path / "KRT14" / "structure_modeling"
     sm.mkdir(parents=True)
     (sm / "manifest.json").write_text("{}", encoding="utf-8")
-    s = status.read_summary(tmp_path)
+    s = status.read_summary("KRT14", tmp_path)
     assert s["gene"] == "KRT14"
     assert s["done_stages"] == ["variant_fetcher", "structure_modeling"]
 
 
-def test_clear_outputs(tmp_path):
+def test_clear_outputs_all(tmp_path):
     from webapp.main import clear_outputs
 
-    (tmp_path / "variant_fetcher").mkdir()
-    (tmp_path / "variant_fetcher" / "x.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "KRT14").mkdir()
+    (tmp_path / "KRT14" / "x.json").write_text("{}", encoding="utf-8")
     (tmp_path / "stray.txt").write_text("hi", encoding="utf-8")
     (tmp_path / ".gitkeep").write_text("", encoding="utf-8")
 
-    removed = clear_outputs(tmp_path)
-    assert removed == 2  # variant_fetcher 目录 + stray.txt
-    assert not (tmp_path / "variant_fetcher").exists()
+    removed = clear_outputs(gene=None, outputs_root=tmp_path)
+    assert removed == 2  # KRT14 目录 + stray.txt
+    assert not (tmp_path / "KRT14").exists()
     assert not (tmp_path / "stray.txt").exists()
     assert (tmp_path / ".gitkeep").exists()  # .gitkeep 保留
+
+
+def test_clear_outputs_one_gene(tmp_path):
+    from webapp.main import clear_outputs
+
+    (tmp_path / "KRT14").mkdir()
+    (tmp_path / "EGFR").mkdir()
+    removed = clear_outputs(gene="KRT14", outputs_root=tmp_path)
+    assert removed == 1
+    assert not (tmp_path / "KRT14").exists()
+    assert (tmp_path / "EGFR").exists()  # 其它基因保留
 
 
 def test_api_status_has_summary():
@@ -174,22 +203,27 @@ def test_api_status_has_summary():
     assert set(data["summary"].keys()) == {"gene", "done_stages"}
 
 
-def test_summary_excludes_running_stage():
+def test_summary_excludes_running_stage(tmp_path, monkeypatch):
     from webapp import main as m
+
+    monkeypatch.setattr(status, "DEFAULT_OUTPUTS", tmp_path)
+    sm = tmp_path / "KRT14" / "structure_modeling"
+    sm.mkdir(parents=True)
+    (sm / "manifest.json").write_text("{}", encoding="utf-8")
 
     client = TestClient(app)
     m.JOB["running"] = True
     m.JOB["stage_running"] = "structure_modeling"
+    m.JOB["gene"] = "KRT14"
     try:
-        data = client.get("/api/status").json()
-        # 运行中的阶段不得出现在「已完成」摘要里（即便旧 manifest.json 还在）
+        data = client.get("/api/status?gene=KRT14").json()
         assert "structure_modeling" not in data["summary"]["done_stages"]
-        # 阶段卡片本身应显示 running
         by_id = {s["id"]: s for s in data["stages"]}
         assert by_id["structure_modeling"]["status"] == "running"
     finally:
         m.JOB["running"] = False
         m.JOB["stage_running"] = None
+        m.JOB["gene"] = None
 
 
 def test_api_clear_conflict_when_running():

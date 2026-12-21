@@ -71,7 +71,7 @@ def resolve_accession(
     results = resp.json().get("results", [])
     if not results:
         raise FetcherError(
-            f"未找到基因 {gene!r} 的 reviewed 条目 (organism_id={organism_id})"
+            f"未找到基因 {gene!r}，请检查基因名拼写；若确认无误，可能是该基因没有已审校的 UniProt 条目"
         )
     return results[0], uniprot_release
 
