@@ -119,4 +119,52 @@ pre {
   word-break: break-all;
 }
 
+/* 分析报告（置顶） */
+.report-wrap { padding: 16px 28px 0; }
+.report-card { border-left: 4px solid #1f6feb; }
+.report-headline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  margin-bottom: 14px;
+}
+.report-icon { font-size: 24px; }
+.report-dim { margin-bottom: 12px; }
+.report-dim-head { font-size: 14px; margin-bottom: 4px; }
+.report-evidences {
+  margin: 0;
+  padding-left: 22px;
+  color: #57606a;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.report-coverage { margin-top: 14px; }
+.coverage-head { font-size: 13px; margin-bottom: 6px; }
+.coverage-bar {
+  height: 8px;
+  background: #e5e7eb;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.coverage-fill {
+  height: 100%;
+  background: #2da44e;
+  border-radius: 4px;
+  transition: width 0.3s;
+}
+.report-caveats {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #e5e7eb;
+}
+.caveat-head { font-size: 14px; font-weight: 600; color: #b01d27; margin-bottom: 4px; }
+.report-caveats ul {
+  margin: 0;
+  padding-left: 22px;
+  color: #b01d27;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
 .hidden { display: none; }

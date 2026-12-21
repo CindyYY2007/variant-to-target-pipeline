@@ -71,6 +71,7 @@ async function pollStatus() {
 async function loadResults() {
   const resp = await fetch("/api/results");
   const data = await resp.json();
+  renderReport(data.report);
   renderVariant(data.variant_input);
   renderScores(data.scores);
   renderRanked(data.ranked);
@@ -252,6 +253,55 @@ function renderAssessment(as) {
     "<thead><tr><th>维度</th><th>评估角度</th><th>结论</th><th>分数</th><th>置信度</th></tr></thead><tbody>" +
     rows.join("") +
     "</tbody>";
+}
+
+const REPORT_ICON = {
+  positive: "✅",
+  negative: "❌",
+  insufficient_evidence: "❓",
+};
+
+function renderReport(report) {
+  const wrap = document.getElementById("report-wrap");
+  if (!report) {
+    wrap.classList.add("hidden");
+    return;
+  }
+  wrap.classList.remove("hidden");
+
+  const icon = REPORT_ICON[report.verdict] || "❓";
+  document.getElementById("report-headline").innerHTML =
+    '<span class="report-icon">' + icon + "</span>" +
+    "<span><strong>" + report.gene + "</strong>：" + report.verdict_label + "</span>";
+
+  const dims = (report.dimensions || []).map(function (d) {
+    const dicon = REPORT_ICON[d.verdict] || "❓";
+    const evs = (d.evidences || []).map(function (e) {
+      return "<li>" + e + "</li>";
+    }).join("");
+    return (
+      '<div class="report-dim">' +
+      '<div class="report-dim-head">' + dicon + " <strong>" + d.name + "</strong>：" + d.conclusion + "</div>" +
+      '<ul class="report-evidences">' + evs + "</ul>" +
+      "</div>"
+    );
+  }).join("");
+  document.getElementById("report-dimensions").innerHTML = dims;
+
+  const pct = Math.round((report.coverage || 0) * 100);
+  document.getElementById("report-coverage").innerHTML =
+    '<div class="coverage-head">证据完整度：<strong>' + report.coverage_label + "</strong>（" + pct + "%）</div>" +
+    '<div class="coverage-bar"><div class="coverage-fill" style="width:' + pct + '%"></div></div>';
+
+  const caveatEl = document.getElementById("report-caveats");
+  if (report.caveats && report.caveats.length) {
+    caveatEl.innerHTML =
+      '<div class="caveat-head">⚠️ 需要注意</div>' +
+      "<ul>" + report.caveats.map(function (c) { return "<li>" + c + "</li>"; }).join("") + "</ul>";
+    caveatEl.classList.remove("hidden");
+  } else {
+    caveatEl.classList.add("hidden");
+  }
 }
 
 function renderErrors(verr, serr, terr, aerr) {

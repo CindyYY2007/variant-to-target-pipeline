@@ -123,6 +123,7 @@ def test_api_results_shape():
         "target_manifest",
         "assessment_scores",
         "assessment_manifest",
+        "report",
         "variant_error",
         "structure_error",
         "target_error",
