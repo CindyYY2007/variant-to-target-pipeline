@@ -2,6 +2,9 @@
 outputs/
 .snakemake/
 
+# 周报 PDF（个人记录，不入库）
+weekly_reports/
+
 # FoldX（学术许可二进制与数据，不提交；仅保留 README.md）
 bin/foldx/*
 !bin/foldx/README.md
@@ -23,4 +26,5 @@ contracts/python/contracts/models/
 data/sources/ttd/
 data/sources/HPA/
 data/sources/DepMap/
+data/sources/Pfam/
 data/sources/*.json

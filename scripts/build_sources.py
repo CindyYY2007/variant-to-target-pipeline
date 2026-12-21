@@ -135,6 +135,49 @@ def build_depmap() -> Path:
     return _write(out, "depmap_essentiality.json")
 
 
+# ---------------- Pfam（target_class）----------------
+def build_target_class() -> Path:
+    """从 Pfam-A.regions.tsv.gz 流式提取「UniProt accession -> Pfam 结构域」映射。
+
+    该文件含全部序列（UniProt + NCBI + PDB + 宏基因组），这里只保留 6 字符
+    Swiss-Prot accession（pipeline 只查询 reviewed 的 Swiss-Prot 条目）。
+    """
+    import gzip
+    import re
+
+    path = SRC / "Pfam" / "Pfam-A.regions.tsv.gz"
+    if not path.exists():
+        raise FileNotFoundError(f"Pfam 文件不存在：{path}")
+
+    swissprot = re.compile(r"^[OPQ][0-9][A-Z0-9]{3}[0-9]$")  # 6 字符 Swiss-Prot accession（[OPQ] 前缀）
+
+    acc_to_domains: dict = {}
+    n_lines = 0
+    n_hits = 0
+    with gzip.open(path, "rt", encoding="utf-8", errors="replace") as f:
+        f.readline()  # 跳过表头
+        for line in f:
+            n_lines += 1
+            if n_lines % 20_000_000 == 0:
+                print(f"  [pfam] 已扫描 {n_lines//1_000_000}M 行，命中 {n_hits} 条", file=sys.stderr)
+            cols = line.rstrip("\n").split("\t")
+            if len(cols) < 5:
+                continue
+            acc = cols[0]  # pfamseq_acc
+            if len(acc) != 6:  # 先按长度快速过滤，再 regex
+                continue
+            if not swissprot.match(acc):
+                continue
+            domain = cols[4]  # pfamA_acc（如 PF00038）
+            if domain:
+                acc_to_domains.setdefault(acc, set()).add(domain)
+                n_hits += 1
+
+    out = {acc: {"pfam_domains": sorted(doms)} for acc, doms in acc_to_domains.items()}
+    print(f"  [pfam] 共 {n_hits} 条记录，{len(out)} 个 Swiss-Prot accession", file=sys.stderr)
+    return _write(out, "target_class.json")
+
+
 # ---------------- Ensembl ----------------
 def _ensembl_gene_list() -> list[str]:
     """从 DepMap 表头 + HPA 收集基因名（去重、保持顺序）。"""
@@ -150,58 +193,69 @@ def _ensembl_gene_list() -> list[str]:
 
 
 def fetch_ensembl() -> Path:
+    """用 BioMart 按染色体分块批量查询蛋白编码基因的旁系同源。
+
+    全量一次查询会因非编码 RNA 的重复「旁系」而超时；故加 biotype=protein_coding
+    过滤，并按染色体（1-22, X, Y）分成 24 个小查询。
+    """
     import requests
 
-    genes = _ensembl_gene_list()
-    session = requests.Session()
-    session.headers["User-Agent"] = "drug-discovery-pipeline/0.1"
+    def _query(chrom: str) -> str:
+        return (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<!DOCTYPE Query>'
+            '<Query virtualSchemaName="default" formatter="TSV" header="0" uniqueRows="1" '
+            'count="" datasetConfigVersion="0.6">'
+            '<Dataset name="hsapiens_gene_ensembl" interface="default">'
+            f'<Filter name="biotype" value="protein_coding"/>'
+            f'<Filter name="chromosome_name" value="{chrom}"/>'
+            '<Attribute name="external_gene_name"/>'
+            '<Attribute name="hsapiens_paralog_ensembl_gene"/>'
+            '<Attribute name="hsapiens_paralog_perc_id"/>'
+            '</Dataset>'
+            '</Query>'
+        )
 
-    def fetch_one(gene: str):
-        url = f"https://rest.ensembl.org/homology/symbol/homo_sapiens/{gene}"
-        for _ in range(3):
-            try:
-                r = session.get(url, headers={"Content-Type": "application/json"}, timeout=30)
-                if r.status_code in (400, 404):
-                    return gene, None
-                r.raise_for_status()
-                data = r.json().get("data", [])
-                homologies = data[0]["homologies"] if data else []
-                # 旁系 = within_species_paralog（最近源）+ other_paralog（其余旁系）
-                paras = [
-                    h for h in homologies
-                    if h.get("type") in ("within_species_paralog", "other_paralog")
-                ]
-                if not paras:
-                    return gene, None
-                n = len(paras)
-                top = max(h.get("target", {}).get("perc_id", 0) or 0 for h in paras)
-                return gene, {"n_paralogs": n, "top_identity": round(top / 100, 4)}
-            except Exception:
-                time.sleep(1.5)
-        return gene, None
+    agg: dict = {}
+    for chrom in [str(i) for i in range(1, 23)] + ["X", "Y"]:
+        r = requests.get(
+            "https://www.ensembl.org/biomart/martservice",
+            params={"query": _query(chrom)},
+            timeout=180,
+        )
+        r.raise_for_status()
+        for line in r.text.splitlines():
+            cols = line.split("\t")
+            if len(cols) < 1 or not cols[0]:
+                continue
+            gene = cols[0]
+            paralog = cols[1] if len(cols) > 1 else ""
+            if paralog:
+                try:
+                    p = float(cols[2]) if len(cols) > 2 else 0.0
+                except ValueError:
+                    p = 0.0
+                n, top = agg.get(gene, (0, 0.0))
+                agg[gene] = (n + 1, max(top, p))
+            else:
+                # 无旁系的蛋白编码基因：确保出现（n_paralogs=0）
+                agg.setdefault(gene, (0, 0.0))
+        print(f"  [ensembl] chr{chrom} 完成，累计 {len(agg)} 基因", file=sys.stderr)
 
-    results: dict = {}
-    done = 0
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        futs = {ex.submit(fetch_one, g): g for g in genes}
-        for fut in as_completed(futs):
-            gene, data = fut.result()
-            done += 1
-            if data:
-                results[gene] = data
-            if done % 500 == 0:
-                print(f"  [ensembl] {done}/{len(genes)} 命中 {len(results)}", file=sys.stderr)
-
-    return _write(results, "ensembl_paralogs.json")
+    out = {
+        gene: {"n_paralogs": n, "top_identity": round(top / 100, 4)}
+        for gene, (n, top) in agg.items()
+    }
+    return _write(out, "ensembl_paralogs.json")
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("steps", nargs="+", choices=["all", "ttd", "hpa", "depmap", "ensembl"])
+    ap.add_argument("steps", nargs="+", choices=["all", "ttd", "hpa", "depmap", "ensembl", "target_class"])
     args = ap.parse_args()
     steps = args.steps
     if "all" in steps:
-        steps = ["ttd", "hpa", "depmap", "ensembl"]
+        steps = ["ttd", "hpa", "depmap", "target_class", "ensembl"]
 
     for s in steps:
         print(f"[build] {s} ...", file=sys.stderr)
@@ -211,6 +265,8 @@ def main() -> None:
             print("  ->", build_hpa())
         elif s == "depmap":
             print("  ->", build_depmap())
+        elif s == "target_class":
+            print("  ->", build_target_class())
         elif s == "ensembl":
             print("  ->", fetch_ensembl())
 

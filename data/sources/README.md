@@ -34,8 +34,8 @@ data/sources/
 | `ttd.json` | ✅ 已生成 | 从 TTD target 文件聚合（gene → target_id / highest_status / n_drugs） |
 | `gtex_expression.json` | ✅ 已生成 | 从 HPA IHC 文件（gene → 检出组织数 / 组织总数） |
 | `depmap_essentiality.json` | ✅ 已生成 | 从 DepMap（gene → essential / nonessential，按中位 Chronos < -0.5） |
-| `ensembl_paralogs.json` | ⏳ 拉取中 | `scripts/build_sources.py ensembl` 逐基因调 REST |
-| `target_class.json` | ❌ 待下载 | 需 Pfam `Pfam-A.regions.uniprot.tsv.gz`（EBI FTP） |
+| `ensembl_paralogs.json` | ✅ 已生成 | `scripts/build_sources.py ensembl`（BioMart 按染色体分块 + protein_coding 过滤） |
+| `target_class.json` | ✅ 已生成 | 从 Pfam `Pfam-A.regions.tsv.gz`（Swiss-Prot `[OPQ]` 6 字符过滤 → Pfam 结构域） |
 
 > 说明：`gtex_expression.json` 实际用的是 HPA **IHC 蛋白表达**（覆盖 ~13k 基因），而非 RNA；
 > 如需 RNA 覆盖更全（~20k 基因），可改用 HPA 的 `rna_tissue_consensus.tsv` 后重跑脚本。
@@ -47,7 +47,7 @@ data/sources/
 - `gtex_expression.json`：`{"KRT14": {"n_tissues_expressed": 8, "n_tissues_total": 60}}`
 - `depmap_essentiality.json`：`{"KRT14": {"essentiality": "nonessential"}}`
 - `ensembl_paralogs.json`：`{"KRT14": {"n_paralogs": 68, "top_identity": 0.84}}`
-- `target_class.json`（待做）：`{"P02533": {"pfam_domains": ["PF00038"]}}`（key = UniProt accession）
+- `target_class.json`：`{"P02533": {"pfam_domains": ["PF00038"]}}`（key = Swiss-Prot accession）
 
 ## 缺失即 unknown
 
