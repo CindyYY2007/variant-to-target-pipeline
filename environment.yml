@@ -1,11 +1,22 @@
-# Conda 环境定义（框架占位）
-# TODO: 固化 Python 版本与核心依赖
-name: drug-discovery-pipeline
+name: variant-to-target-pipeline
 channels:
   - conda-forge
 dependencies:
-  - python=3.10
+  - python=3.12
   - pip
-  - poetry
-  - click<8.2  # typer 0.12.x 与 click>=8.2 不兼容（make_metavar / 布尔次级 flag）
-  # TODO: 补充 snakemake、pydantic、typer、polars/pandas、jinja2、jq 等
+  - make
+  - curl
+  - pip:
+      - -c constraints.txt
+      - -e contracts/python
+      - -e modules/variant_fetcher
+      - -e modules/structure_modeling
+      - -e modules/target_validation
+      - -e modules/target_assessment
+      - -e modules/webapp
+      - -e modules/virtual_screening
+      - -e modules/reporting
+      - snakemake
+      - pytest
+      - httpx
+      - datamodel-code-generator

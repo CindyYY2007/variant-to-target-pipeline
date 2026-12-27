@@ -1,4 +1,4 @@
-# drug-discovery-pipeline
+# variant-to-target-pipeline
 
 一条**从「基因突变位点」到「候选药物靶点」的自动化科研流水线**。
 
@@ -21,7 +21,7 @@
 
 ### 1. 装环境
 
-需要 Python 3.10+。
+完整环境使用 Python 3.12，依赖版本见 `constraints.txt`。
 
 ```bash
 # 创建虚拟环境（可选但推荐）
@@ -32,7 +32,7 @@ source .venv/bin/activate
 make install
 ```
 
-> 也可以不用 make：逐个 `pip install -e contracts/python`、`pip install -e modules/<模块名>`。
+也可以在仓库根目录运行 `conda env create -f environment.yml`。安装后运行 `make check-env` 检查模块、配置和外部依赖。
 
 ### 2. 准备两个外部工具（结构建模需要）
 
@@ -59,13 +59,13 @@ python scripts/build_sources.py all
 python -m webapp
 ```
 
-浏览器打开 <http://127.0.0.1:8000>，顶部输入基因名（如 `KRT14`），点「运行」，就能看到：
+浏览器打开 <http://127.0.0.1:8000>，顶部输入基因名（如 `KRT14`），点「开始新实验」，就能看到：
 
 - 流水线各阶段的实时进度；
 - 一个**置顶的「分析报告」**：综合结论 + 可成药性/安全性逐条解读 + 成药方向建议 + 证据覆盖度；
 - 下方各阶段的详细结果表（突变列表、ΔΔG、靶点排序、复筛评估）。
 
-可以连续跑多个基因，顶部「已跑基因」列表点一下就能切换查看；「只清当前基因」「清空所有」两个按钮分别清理。
+通过「已跑基因」和「实验批次」切换结果、日志和参数。旧目录中的结果显示为「历史实验（旧格式）」。
 
 ## 目录结构
 
@@ -125,19 +125,36 @@ run-target-assessment \
   --sources-dir data/sources
 ```
 
-或用 Snakemake 一次跑通（在 `configs/default.yaml` 里改 `variant_fetcher.gene`）：
+使用 Snakemake 预演或运行四阶段流程。省略 `GENE` 时使用 `configs/default.yaml` 中的基因。
 
 ```bash
-snakemake --cores 1
+make dry-run GENE=KRT14
+make pipeline GENE=KRT14
 ```
 
-## 测试
+## 测试与部署
 
 ```bash
-make test   # 或 pytest
+make install-dev
+make test
+make generate-contracts
 ```
 
-## 更多
+Docker Web 服务通过回环地址发布端口。请预先创建本地挂载目录。
 
-- 架构与契约规范详见 `plan.md`。
-- 想参与开发/自定义配置，请看 `AGENT.md`。
+```bash
+docker build -t variant-to-target-pipeline .
+docker run --rm -p 127.0.0.1:8000:8000 \
+  -v "$PWD/outputs:/app/outputs" \
+  -v "$PWD/configs:/app/configs:ro" \
+  -v "$PWD/data/sources:/app/data/sources:ro" \
+  -v "$PWD/bin/foldx:/app/bin/foldx:ro" \
+  -v "$PWD/bin/fpocket:/app/bin/fpocket:ro" \
+  variant-to-target-pipeline
+```
+
+- [架构](docs/architecture.md)
+- [实验历史与复现](docs/experiments.md)
+- [评估方法](docs/evaluation.md)
+- [故障排查](docs/troubleshooting.md)
+- [验收记录](docs/acceptance.md)

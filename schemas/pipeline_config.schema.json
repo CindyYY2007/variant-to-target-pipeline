@@ -1,0 +1,146 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PipelineConfig",
+  "type": "object",
+  "required": [
+    "runtime",
+    "variant_fetcher",
+    "structure",
+    "target"
+  ],
+  "properties": {
+    "runtime": {
+      "type": "object",
+      "required": [
+        "timeouts"
+      ],
+      "properties": {
+        "timeouts": {
+          "type": "object",
+          "required": [
+            "variant_fetcher",
+            "structure_modeling",
+            "target_validation",
+            "target_assessment"
+          ],
+          "properties": {
+            "variant_fetcher": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "structure_modeling": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "target_validation": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "target_assessment": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "variant_fetcher": {
+      "type": "object",
+      "required": [
+        "gene",
+        "organism",
+        "significance",
+        "include_unreviewed"
+      ],
+      "properties": {
+        "gene": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$"
+        },
+        "organism": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "significance": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "include_unreviewed": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "structure": {
+      "type": "object",
+      "required": [
+        "foldx_binary",
+        "scoring_engine",
+        "structure_source",
+        "plddt_threshold",
+        "neighbor_distance"
+      ],
+      "properties": {
+        "foldx_binary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scoring_engine": {
+          "const": "foldx"
+        },
+        "structure_source": {
+          "enum": [
+            "auto",
+            "alphafold_db",
+            "pdb",
+            "local_fold"
+          ]
+        },
+        "plddt_threshold": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "neighbor_distance": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "target": {
+      "type": "object",
+      "required": [
+        "ddg_threshold",
+        "impact_direction",
+        "distance_threshold"
+      ],
+      "properties": {
+        "ddg_threshold": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+)?$"
+        },
+        "impact_direction": {
+          "enum": [
+            "both",
+            "destabilizing"
+          ]
+        },
+        "distance_threshold": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "screening": {"type": "object", "additionalProperties": false},
+    "reporting": {"type": "object", "additionalProperties": false}
+  },
+  "additionalProperties": false
+}

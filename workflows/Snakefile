@@ -1,130 +1,77 @@
-# Snakemake 工作流骨架（框架占位）。
-#
-# 约定：
-# - 输出按基因组织：outputs/<基因>/<阶段>/。
-# - input: 上游模块的 manifest.json（或原始数据文件）。
-# - output: 当前模块的 manifest.json。
-# - log: Snakemake 捕获 stderr 的日志路径。
-# - shell: 调用对应模块的全局 CLI 命令。
-# - 模块失败时 exit(1) 且不生成 manifest.json，Snakemake 据此判定失败。
+# Run via make pipeline. A dry-run needs no existing experiment.
+from pathlib import Path
+from contracts.config import load_config
+from contracts.execution import stage_run
 
-configfile: "configs/default.yaml"
+GENE = load_config(config.get("gene"))["variant_fetcher"]["gene"] if "base" not in config else Path(config["base"]).parents[1].name
+BASE = config.get("base", f"outputs/{GENE}/runs/preview")
+PLAN = f"{BASE}/plan.json" if "base" in config else "configs/target_assessment.yaml"
 
-# 当前运行的基因（per-gene 输出目录前缀）
-GENE = config["variant_fetcher"]["gene"]
+
+def execute(stage):
+    if "base" not in config:
+        raise ValueError("请使用 make pipeline 创建实验批次")
+    if not stage_run(Path(BASE), stage):
+        raise RuntimeError(f"{stage} failed")
 
 
 rule all:
     input:
-        f"outputs/{GENE}/reporting/manifest.json"
+        f"{BASE}/target_assessment/manifest.json",
+        f"{BASE}/target_assessment/assessment_scores.json"
 
 
-# 数据接入：给出基因 -> 自动拉取致病位点，产出种子输入 variant_input.json
 rule variant_fetcher:
     output:
-        f"outputs/{GENE}/variant_fetcher/variant_input.json"
-    log:
-        f"outputs/{GENE}/variant_fetcher/snakemake.log"
-    params:
-        out_dir=f"outputs/{GENE}/variant_fetcher",
-        gene=GENE
-    shell:
-        """
-        run-variant-fetcher \
-          --gene {params.gene} \
-          --output-dir {params.out_dir} \
-          2> {log}
-        """
+        f"{BASE}/variant_fetcher/variant_input.json"
+    run:
+        execute("variant_fetcher")
 
 
 rule structure_modeling:
     input:
-        variant=f"outputs/{GENE}/variant_fetcher/variant_input.json"
+        rules.variant_fetcher.output
     output:
-        manifest=f"outputs/{GENE}/structure_modeling/manifest.json"
-    log:
-        f"outputs/{GENE}/structure_modeling/snakemake.log"
-    params:
-        out_dir=f"outputs/{GENE}/structure_modeling",
-        structure_source=config["structure"]["structure_source"],
-        scoring_engine=config["structure"]["scoring_engine"],
-        plddt_threshold=config["structure"]["plddt_threshold"],
-        neighbor_distance=config["structure"]["neighbor_distance"]
-    shell:
-        """
-        run-structure-modeling \
-          --input {input.variant} \
-          --output-dir {params.out_dir} \
-          --structure-source {params.structure_source} \
-          --scoring-engine {params.scoring_engine} \
-          --plddt-threshold {params.plddt_threshold} \
-          --neighbor-distance {params.neighbor_distance} \
-          2> {log}
-        """
+        manifest=f"{BASE}/structure_modeling/manifest.json",
+        scores=f"{BASE}/structure_modeling/scores.json"
+    run:
+        execute("structure_modeling")
 
 
 rule target_validation:
     input:
-        variant=f"outputs/{GENE}/variant_fetcher/variant_input.json",
-        scores=f"outputs/{GENE}/structure_modeling/scores.json"
+        rules.variant_fetcher.output,
+        rules.structure_modeling.output
     output:
-        manifest=f"outputs/{GENE}/target_validation/manifest.json"
-    log:
-        f"outputs/{GENE}/target_validation/snakemake.log"
-    params:
-        out_dir=f"outputs/{GENE}/target_validation",
-        ddg_threshold=config["target"]["ddg_threshold"],
-        impact_direction=config["target"]["impact_direction"],
-        distance_threshold=config["target"]["distance_threshold"]
-    shell:
-        """
-        run-target-validation \
-          --input {input.variant} \
-          --scores {input.scores} \
-          --output-dir {params.out_dir} \
-          --ddg-threshold {params.ddg_threshold} \
-          --impact-direction {params.impact_direction} \
-          --distance-threshold {params.distance_threshold} \
-          2> {log}
-        """
+        manifest=f"{BASE}/target_validation/manifest.json",
+        ranked=f"{BASE}/target_validation/prioritized_variants.json"
+    run:
+        execute("target_validation")
 
 
-# 复筛：对初筛后的靶点做可成药性/安全性/特异性三值评估
 rule target_assessment:
     input:
-        prioritized=f"outputs/{GENE}/target_validation/prioritized_variants.json",
-        structure_manifest=f"outputs/{GENE}/structure_modeling/manifest.json"
+        rules.target_validation.output,
+        rules.structure_modeling.output,
+        PLAN
     output:
-        manifest=f"outputs/{GENE}/target_assessment/manifest.json"
-    log:
-        f"outputs/{GENE}/target_assessment/snakemake.log"
-    params:
-        out_dir=f"outputs/{GENE}/target_assessment",
-        plan="configs/target_assessment.yaml",
-        sources_dir="data/sources"
-    shell:
-        """
-        run-target-assessment \
-          --input {input.prioritized} \
-          --structure-manifest {input.structure_manifest} \
-          --output-dir {params.out_dir} \
-          --plan {params.plan} \
-          --sources-dir {params.sources_dir} \
-          2> {log}
-        """
+        manifest=f"{BASE}/target_assessment/manifest.json",
+        scores=f"{BASE}/target_assessment/assessment_scores.json"
+    run:
+        execute("target_assessment")
 
 
-# 多输入示例：体现 input_manifests 的 Dict（role -> path）设计
+# 以下两阶段仅保留接口，不属于默认目标。
 rule virtual_screening:
     input:
-        structure=f"outputs/{GENE}/structure_modeling/manifest.json",
+        structure=f"{BASE}/structure_modeling/manifest.json",
         library="data/compound_library.sdf"
     output:
-        manifest=f"outputs/{GENE}/virtual_screening/manifest.json"
+        manifest=f"{BASE}/virtual_screening/manifest.json"
     log:
-        f"outputs/{GENE}/virtual_screening/snakemake.log"
+        f"{BASE}/virtual_screening/snakemake.log"
     params:
-        out_dir=f"outputs/{GENE}/virtual_screening"
+        out_dir=f"{BASE}/virtual_screening"
     shell:
         """
         run-virtual-screening \
@@ -137,21 +84,22 @@ rule virtual_screening:
 
 rule reporting:
     input:
-        target=f"outputs/{GENE}/target_validation/manifest.json",
-        structure=f"outputs/{GENE}/structure_modeling/manifest.json",
-        assessment=f"outputs/{GENE}/target_assessment/manifest.json",
-        screening=f"outputs/{GENE}/virtual_screening/manifest.json"
+        target=f"{BASE}/target_validation/manifest.json",
+        structure=f"{BASE}/structure_modeling/manifest.json",
+        assessment=f"{BASE}/target_assessment/manifest.json",
+        screening=f"{BASE}/virtual_screening/manifest.json"
     output:
-        manifest=f"outputs/{GENE}/reporting/manifest.json"
+        manifest=f"{BASE}/reporting/manifest.json"
     log:
-        f"outputs/{GENE}/reporting/snakemake.log"
+        f"{BASE}/reporting/snakemake.log"
     params:
-        out_dir=f"outputs/{GENE}/reporting"
+        out_dir=f"{BASE}/reporting"
     shell:
         """
         run-reporting \
           --input-manifest target={input.target} \
           --input-manifest structure={input.structure} \
+          --input-manifest assessment={input.assessment} \
           --input-manifest screening={input.screening} \
           --output-dir {params.out_dir} \
           2> {log}

@@ -7,6 +7,7 @@ packages = [{ include = "webapp" }]
 
 [tool.poetry.dependencies]
 python = "^3.10"
+contracts = "0.1.0"
 fastapi = "^0.115"
 uvicorn = "^0.30"
 

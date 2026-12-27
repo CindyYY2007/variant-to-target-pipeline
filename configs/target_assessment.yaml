@@ -6,6 +6,7 @@
 # - score 方向：0..1，越高越适合作为药物靶点。
 
 aggregation: weighted_sum
+score_threshold: 0.5
 coverage_threshold: 0.5   # 证据覆盖度阈值，低于此值判 insufficient_evidence
 
 dimensions:

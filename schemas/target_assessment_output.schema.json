@@ -13,6 +13,7 @@
           "type": "object",
           "required": ["plan_path", "coverage_threshold"],
           "properties": {
+            "score_threshold": { "type": "string" },
             "plan_path": { "type": "string", "description": "评估计划 YAML 路径" },
             "coverage_threshold": { "type": "string", "description": "证据覆盖度阈值，字符串避免 input_hash 浮点" }
           },

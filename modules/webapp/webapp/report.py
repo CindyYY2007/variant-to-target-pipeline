@@ -32,8 +32,8 @@ _DIMENSION_CONCLUSION = {
 
 # 综合评级的人话
 _VERDICT_LABEL = {
-    "positive": "可成药，值得作为候选靶点",
-    "negative": "不建议作为候选靶点",
+    "positive": "现有计算证据偏向有利",
+    "negative": "现有计算证据偏向不利",
     "insufficient_evidence": "证据不足，结论需谨慎",
 }
 
@@ -187,6 +187,9 @@ def interpret(scores: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         "coverage": coverage,
         "coverage_label": coverage_label,
         "dimensions": dimensions,
-        "direction": _drug_direction(druggability_dim),
+        "direction": None if verdict == "insufficient_evidence" else _drug_direction(druggability_dim),
+        "score": ranking.get("score"),
+        "confidence": ranking.get("confidence"),
+        "missing": [a["assessor"] for group in gene_map.values() for a in group.get("assessors", []) if a.get("verdict") == "unknown"],
         "caveats": caveats,
     }

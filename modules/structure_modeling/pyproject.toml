@@ -7,10 +7,11 @@ packages = [{ include = "structure_modeling" }]
 
 [tool.poetry.dependencies]
 python = "^3.10"
+click = ">=8.0.0,<8.2.0"
 typer = "^0.12"
 biopython = "^1.83"
 requests = "^2.31"
-contracts = { path = "../../contracts/python", develop = true }
+contracts = "0.1.0"
 
 [tool.poetry.scripts]
 run-structure-modeling = "structure_modeling.cli:app"

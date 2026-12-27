@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import json
-import os
+from contracts.runtime import write_json_atomic
 import traceback
 import uuid
 from datetime import datetime, timezone
@@ -159,18 +159,6 @@ def validate(data: Dict[str, Any], schema_path: Optional[Path]) -> None:
     jsonschema.validate(instance=data, schema=schema)
 
 
-def write_json_atomic(path: Path, obj: Any) -> None:
-    """写临时文件后原子替换，并清理可能残留的旧目标文件。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        path.unlink()
-    tmp = path.with_name(path.name + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(obj, fh, ensure_ascii=False, indent=2)
-        fh.write("\n")
-    os.replace(tmp, path)
-
-
 def write_error(output_dir: Path, error: BaseException, exit_code: int = 1) -> Path:
     """写 error.json（符合 `schemas/error.schema.json`）。"""
     output_dir = Path(output_dir)
@@ -220,8 +208,6 @@ def run(
         "uniprot_accession": accession,
         "sequence": sequence,
         "sequence_length": sequence_length,
-        "entry_name": entry.get("uniProtkbId"),
-        "protein_name": payload.get("proteinName"),
         "organism": {
             "taxid": organism.get("taxonId") or organism_id,
             "name": organism.get("scientificName") or "",
@@ -231,12 +217,17 @@ def run(
             "reviewed": reviewed,
         },
         "source": {
-            "uniprot_release": uniprot_release or None,
             "retrieved_at": _utcnow(),
             "api_url": EBI_VARIATION_URL.format(accession=accession),
         },
         "variants": variants,
     }
+
+    for key, value in (("entry_name", entry.get("uniProtkbId")), ("protein_name", payload.get("proteinName"))):
+        if value:
+            data[key] = value
+    if uniprot_release:
+        data["source"]["uniprot_release"] = uniprot_release
 
     validate(data, schema_path)
 

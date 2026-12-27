@@ -15,7 +15,7 @@
   <section class="input-panel">
     <label for="gene">基因名</label>
     <input id="gene" type="text" placeholder="例如 KRT14" autocomplete="off" />
-    <button id="run-btn">运行</button>
+    <button id="run-btn">开始新实验</button>
     <button id="clear-gene-btn" class="danger">只清当前基因</button>
     <button id="clear-btn" class="danger">清空所有</button>
     <span id="job-hint" class="hint"></span>
@@ -27,9 +27,22 @@
     <div id="genes-list" class="genes-list"></div>
   </section>
 
+  <section class="input-panel history">
+    <label for="runs">实验批次</label><select id="runs"></select>
+    <span id="run-info" role="status"></span>
+    <button id="config-btn">查看参数</button>
+    <select id="log-stage" aria-label="日志阶段"></select>
+    <button id="logs-btn">查看日志</button>
+    <button class="danger" id="clear-run">删除此批次</button>
+    <details><summary>环境检查</summary><pre id="environment"></pre></details>
+    <pre id="run-detail" hidden></pre>
+  </section>
+
   <section id="report-wrap" class="report-wrap hidden">
     <div class="card report-card">
-      <h2>📊 分析报告</h2>
+      <h2>📊 探索性分析报告</h2>
+      <p>结果来自计算评估，尚未独立验证，不能据此判断临床安全性或疗效。</p>
+      <p id="report-stats"></p>
       <div id="report-headline" class="report-headline"></div>
       <div id="report-dimensions"></div>
       <div id="report-direction"></div>

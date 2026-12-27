@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import subprocess
+from contracts.config import command, load_config
 
 from fastapi.testclient import TestClient
 
-from webapp import runner, status
+from webapp import status
 from webapp.main import app
 
 
@@ -58,35 +58,16 @@ def test_read_results(tmp_path):
 # --- runner ---
 
 
-def test_run_variant_fetcher(tmp_path, monkeypatch):
-    calls = []
-
-    def fake_run(cmd, stdout=None, stderr=None):
-        calls.append(cmd)
-        stdout.write("fake log\n")
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    rc = runner.run_variant_fetcher("KRT14", tmp_path)
-    assert rc == 0
-    cmd = calls[0]
+def test_run_variant_fetcher(tmp_path):
+    cmd = command("variant_fetcher", tmp_path/"KRT14", load_config("KRT14"))
     assert cmd[0] == "run-variant-fetcher"
-    assert cmd[cmd.index("--gene") + 1] == "KRT14"
-    assert cmd[cmd.index("--output-dir") + 1] == str(tmp_path / "KRT14" / "variant_fetcher")
-    assert (tmp_path / "KRT14" / "variant_fetcher" / "webapp.log").read_text(encoding="utf-8") == "fake log\n"
+    assert cmd[cmd.index("--gene")+1] == "KRT14"
+    assert cmd[cmd.index("--output-dir")+1] == str(tmp_path/"KRT14"/"variant_fetcher")
+    assert cmd.count("--significance") == 2
 
 
-def test_run_structure_modeling(tmp_path, monkeypatch):
-    calls = []
-
-    def fake_run(cmd, stdout=None, stderr=None):
-        calls.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    rc = runner.run_structure_modeling("KRT14", tmp_path)
-    assert rc == 0
-    cmd = calls[0]
+def test_run_structure_modeling(tmp_path):
+    cmd = command("structure_modeling", tmp_path/"KRT14", load_config("KRT14"))
     assert cmd[0] == "run-structure-modeling"
     assert cmd[cmd.index("--input") + 1] == str(tmp_path / "KRT14" / "variant_fetcher" / "variant_input.json")
     assert "--scoring-engine" in cmd and "foldx" in cmd

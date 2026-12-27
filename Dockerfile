@@ -1,12 +1,8 @@
-# 基础运行环境（框架占位）
-# TODO: 固化 Python 版本与核心依赖（poetry / pip install -e 各子项目）
-FROM python:3.10-slim
-
-ENV PIP_NO_CACHE_DIR=1
-
+FROM python:3.12-slim
+ENV PIP_NO_CACHE_DIR=1 PYTHONUNBUFFERED=1
 WORKDIR /app
-COPY . /app
-
-RUN pip install --upgrade pip
-
-CMD ["bash"]
+RUN apt-get update && apt-get install -y --no-install-recommends make curl ca-certificates libgomp1 && rm -rf /var/lib/apt/lists/*
+COPY . .
+RUN make install && python -m pip check && python -c "from webapp.main import app"
+EXPOSE 8000
+CMD ["uvicorn", "webapp.main:app", "--host", "0.0.0.0", "--port", "8000"]

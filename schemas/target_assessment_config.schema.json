@@ -7,7 +7,8 @@
   "required": ["dimensions", "coverage_threshold"],
   "properties": {
     "aggregation": { "enum": ["weighted_sum"], "default": "weighted_sum" },
-    "coverage_threshold": { "type": "number", "description": "证据覆盖度阈值，低于此值整体判 insufficient_evidence" },
+    "score_threshold": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.5 },
+    "coverage_threshold": { "type": "number", "minimum": 0, "maximum": 1, "description": "证据覆盖度阈值，低于此值整体判 insufficient_evidence" },
     "dimensions": {
       "type": "object",
       "description": "维度名 → 该维度下的 assessor 清单（名字 + 权重）",

@@ -17,6 +17,7 @@ _SCORE_FAVORABLE = 0.5  # score >= 此值判 positive
 def aggregate(
     results: List[Tuple[str, AssessorResult, float]],
     coverage_threshold: float = 0.5,
+    score_threshold: float = _SCORE_FAVORABLE,
 ) -> Dict[str, Any]:
     """聚合一组 assessor 结果 ``(名字, 结果, 权重)``。
 
@@ -44,9 +45,9 @@ def aggregate(
     known_w = sum(w for (_, w) in known)
     confidence = sum(r.confidence * w for (r, w) in known) / known_w
 
-    if coverage < coverage_threshold:
+    if score is None or coverage < coverage_threshold:
         verdict = "insufficient_evidence"
-    elif score is not None and score >= _SCORE_FAVORABLE:
+    elif score >= score_threshold:
         verdict = "positive"
     else:
         verdict = "negative"

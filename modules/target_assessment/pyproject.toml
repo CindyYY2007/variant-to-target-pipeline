@@ -9,7 +9,7 @@ packages = [{ include = "target_assessment" }]
 python = "^3.10"
 typer = "^0.12"
 click = ">=8.0.0,<8.2.0"
-contracts = { path = "../../contracts/python", develop = true }
+contracts = "0.1.0"
 pyyaml = "^6.0"
 biopython = "^1.83"
 jsonschema = "^4.0"

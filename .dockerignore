@@ -1,0 +1,14 @@
+.git
+.venv
+**/__pycache__
+.pytest_cache
+.snakemake
+outputs
+bin/foldx/*
+bin/fpocket/*
+bin/*.zip
+data/sources/*
+weekly_reports
+.agents
+.aws
+.codex

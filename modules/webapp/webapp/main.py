@@ -11,7 +11,13 @@
 
 from __future__ import annotations
 
-import asyncio
+import os
+from contextlib import asynccontextmanager
+from collections import deque
+from fastapi import BackgroundTasks
+from contracts import execution
+from contracts.config import GENE
+from contracts.cli import environment
 import shutil
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -25,7 +31,24 @@ from . import runner, status
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-app = FastAPI(title="drug-discovery-pipeline", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(app):
+    root = status.DEFAULT_OUTPUTS
+    if root.exists():
+        try:
+            fd = execution.lock(root)
+        except BlockingIOError:
+            pass
+        else:
+            try:
+                execution.recover(root)
+            finally:
+                os.close(fd)
+    yield
+
+
+app = FastAPI(lifespan=lifespan, title="variant-to-target-pipeline", version="0.1.0")
 
 
 @app.middleware("http")
@@ -38,17 +61,23 @@ async def no_cache(request, call_next):
 
 
 # 单任务 job 状态（内存态，进程生命周期内有效）
-JOB: Dict[str, Any] = {"gene": None, "running": False, "stage_running": None, "job_id": None}
+JOB: Dict[str, Any] = {
+    "gene": None,
+    "running": False,
+    "stage_running": None,
+    "job_id": None,
+}
 # 当前查看的基因（默认 = 上次运行的基因）
 CURRENT_GENE: Optional[str] = None
-_counter = 0
 
 
 class RunRequest(BaseModel):
     gene: str
 
 
-def clear_outputs(gene: Optional[str] = None, outputs_root: Path = status.DEFAULT_OUTPUTS) -> int:
+def clear_outputs(
+    gene: Optional[str] = None, outputs_root: Path = status.DEFAULT_OUTPUTS
+) -> int:
     """删除某基因（或全部基因）的产物，返回删除的条目数。"""
     outputs_root = Path(outputs_root)
     outputs_root.mkdir(parents=True, exist_ok=True)
@@ -71,99 +100,187 @@ def clear_outputs(gene: Optional[str] = None, outputs_root: Path = status.DEFAUL
     return removed
 
 
-def _stage_status(stage: status.Stage, gene: Optional[str]) -> str:
-    if not stage.implemented:
-        return "not_implemented"
-    if gene is None:
-        return "pending"
-    if JOB["running"] and JOB["stage_running"] == stage.id and JOB["gene"] == gene:
-        return "running"
-    return status.file_status(stage, gene)
+def parent(gene):
+    path = status.DEFAULT_OUTPUTS / gene
+    if not GENE.fullmatch(gene) or path.is_symlink() or (path / "runs").is_symlink():
+        raise HTTPException(422, "无效基因名或目录")
+    return path
+
+
+def select(gene, execution_id):
+    genes = status.list_genes(status.DEFAULT_OUTPUTS)
+    g = gene or CURRENT_GENE or next(iter(genes), None)
+    if not g:
+        if execution_id:
+            raise HTTPException(404, "未找到实验")
+        return None, None, None
+    path = parent(g)
+    runs = status.history(path)
+    state = next(
+        (r for r in runs if not execution_id or r["execution_id"] == execution_id), None
+    )
+    if execution_id and not state:
+        raise HTTPException(404, "未找到实验")
+    if state and state["execution_id"] != "legacy":
+        path = path / "runs" / state["execution_id"]
+    return g, path, state
+
+
+def acquire():
+    if JOB["running"]:
+        raise HTTPException(409, "已有任务在运行")
+    try:
+        return execution.lock(status.DEFAULT_OUTPUTS)
+    except BlockingIOError:
+        raise HTTPException(409, "已有任务在运行")
 
 
 @app.get("/")
-def index() -> FileResponse:
+def index():
     return FileResponse(STATIC_DIR / "index.html")
 
 
+@app.get("/api/environment")
+def check():
+    return environment()
+
+
 @app.post("/api/run")
-async def run(req: RunRequest) -> JSONResponse:
-    global CURRENT_GENE, _counter
-    if JOB["running"]:
-        raise HTTPException(status_code=409, detail="已有任务在运行")
-    _counter += 1
-    JOB["gene"] = req.gene
-    JOB["running"] = True
-    JOB["stage_running"] = None
-    JOB["job_id"] = str(_counter)
-    CURRENT_GENE = req.gene
-    asyncio.create_task(_run_job(req.gene))
-    return JSONResponse({"job_id": JOB["job_id"], "gene": req.gene})
-
-
-async def _run_job(gene: str) -> None:
+def run(req: RunRequest, tasks: BackgroundTasks):
+    global CURRENT_GENE
+    parent(req.gene)
+    fd = acquire()
     try:
-        JOB["stage_running"] = "variant_fetcher"
-        await asyncio.to_thread(runner.run_variant_fetcher, gene)
-        JOB["stage_running"] = "structure_modeling"
-        await asyncio.to_thread(runner.run_structure_modeling, gene)
-        JOB["stage_running"] = "target_validation"
-        await asyncio.to_thread(runner.run_target_validation, gene)
-        JOB["stage_running"] = "target_assessment"
-        await asyncio.to_thread(runner.run_target_assessment, gene)
-    finally:
-        JOB["running"] = False
-        JOB["stage_running"] = None
+        execution.recover(status.DEFAULT_OUTPUTS)
+        base = execution.create(status.DEFAULT_OUTPUTS, req.gene)
+        tasks.add_task(runner.run_job, base, fd, JOB)
+    except Exception as exc:
+        os.close(fd)
+        raise HTTPException(422, str(exc))
+    CURRENT_GENE = req.gene
+    JOB.update(gene=req.gene, running=True, stage_running=None, job_id=base.name)
+    return dict(job_id=base.name, execution_id=base.name, gene=req.gene)
+
+
+@app.get("/api/runs")
+def runs(gene: str):
+    return status.history(parent(gene))
 
 
 @app.get("/api/status")
-def get_status(gene: Optional[str] = None) -> Dict[str, Any]:
-    genes = status.list_genes()
-    g = gene or CURRENT_GENE or (genes[0] if genes else None)
-    stages = [{"id": s.id, "name": s.name, "status": _stage_status(s, g)} for s in status.STAGES]
-    summary = status.read_summary(g) if g else {"gene": None, "done_stages": []}
-    if g:
-        # 顶部摘要的 done_stages 必须与阶段卡片一致（运行感知），避免重跑时旧文件被误报为「已完成」
-        summary["done_stages"] = [s["id"] for s in stages if s["status"] == "done"]
-    return {"job": JOB, "genes": genes, "current_gene": g, "stages": stages, "summary": summary}
+def get_status(gene: Optional[str] = None, execution_id: Optional[str] = None):
+    g, base, state = select(gene, execution_id)
+    stages = []
+    for stage in status.STAGES:
+        value = "pending"
+        if not stage.implemented:
+            value = "not_implemented"
+        elif state and state["status"] != "legacy":
+            value = state["stages"].get(stage.id, {}).get("status", "pending")
+        elif JOB["running"] and JOB["gene"] == g and JOB["stage_running"] == stage.id:
+            value = "running"
+        elif g:
+            value = status.file_status(stage, g, status.DEFAULT_OUTPUTS)
+        stages.append(dict(id=stage.id, name=stage.name, status=value))
+    summary = dict(
+        gene=g, done_stages=[s["id"] for s in stages if s["status"] == "done"]
+    )
+    job = JOB.copy()
+    if state and state["status"] == "running":
+        job.update(
+            running=True,
+            job_id=state["execution_id"],
+            gene=g,
+            stage_running=next(
+                (s["id"] for s in stages if s["status"] == "running"), None
+            ),
+        )
+    return dict(
+        job=job,
+        genes=status.list_genes(status.DEFAULT_OUTPUTS),
+        current_gene=g,
+        stages=stages,
+        summary=summary,
+        execution=state,
+    )
 
 
-@app.post("/api/clear")
-def clear(gene: Optional[str] = None) -> JSONResponse:
-    if JOB["running"]:
-        raise HTTPException(status_code=409, detail="任务运行中，无法清空")
-    removed = clear_outputs(gene)
-    if gene:
-        global CURRENT_GENE
-        if CURRENT_GENE == gene:
-            CURRENT_GENE = None
-    else:
-        CURRENT_GENE = None
-    JOB["gene"] = None
-    JOB["stage_running"] = None
-    JOB["job_id"] = None
-    return JSONResponse({"removed": removed})
+@app.get("/api/config")
+def config(gene: str, execution_id: str):
+    _, base, _ = select(gene, execution_id)
+    return status.read_json(base / "config.snapshot.json") or {"detail": "无配置快照"}
 
 
 @app.get("/api/results")
-def get_results(gene: Optional[str] = None) -> Dict[str, Any]:
-    genes = status.list_genes()
-    g = gene or CURRENT_GENE or (genes[0] if genes else None)
-    if not g:
-        return {}
-    return status.read_results(g)
+def get_results(gene: Optional[str] = None, execution_id: Optional[str] = None):
+    g, base, state = select(gene, execution_id)
+    return status.read_results(g, base=base, state=state) if g else {}
 
 
 @app.get("/api/logs/{stage}")
-def get_logs(stage: str, gene: Optional[str] = None, lines: int = 200) -> Dict[str, Any]:
-    g = gene or CURRENT_GENE
-    if not g:
-        return {"stage": stage, "lines": []}
-    log_path = status.gene_dir(g) / stage / "webapp.log"
-    if not log_path.exists():
-        return {"stage": stage, "lines": []}
-    content = log_path.read_text(encoding="utf-8", errors="replace")
-    return {"stage": stage, "lines": content.splitlines()[-lines:]}
+def logs(
+    stage: str,
+    gene: Optional[str] = None,
+    execution_id: Optional[str] = None,
+    lines: int = 200,
+):
+    _, base, _ = select(gene, execution_id)
+    if stage not in execution.STAGES:
+        raise HTTPException(404, "未知阶段")
+    content = []
+    if base:
+        try:
+            with (base / stage / "webapp.log").open(
+                encoding="utf-8", errors="replace"
+            ) as fh:
+                content = list(
+                    deque(
+                        (line.rstrip() for line in fh), maxlen=max(1, min(lines, 2000))
+                    )
+                )
+        except FileNotFoundError:
+            pass
+    return dict(stage=stage, lines=content)
+
+
+@app.post("/api/clear")
+def clear(
+    gene: Optional[str] = None,
+    execution_id: Optional[str] = None,
+    scope: Optional[str] = None,
+):
+    global CURRENT_GENE
+    fd = acquire()
+    try:
+        root = status.DEFAULT_OUTPUTS
+        if gene:
+            path = parent(gene)
+        if scope == "run" and gene and execution_id and execution_id != "legacy":
+            _, base, _ = select(gene, execution_id)
+            shutil.rmtree(base)
+            remaining = [
+                r for r in status.history(path) if r["execution_id"] != "legacy"
+            ]
+            if remaining:
+                execution.write_json_atomic(
+                    path / "latest.json",
+                    dict(execution_id=remaining[0]["execution_id"]),
+                )
+            else:
+                (path / "latest.json").unlink(missing_ok=True)
+            removed = 1
+        elif scope == "gene" and gene and not execution_id:
+            removed = clear_outputs(gene, root)
+        elif scope == "all" and gene is None and execution_id is None:
+            removed = sum(clear_outputs(g, root) for g in status.list_genes(root))
+        else:
+            raise HTTPException(422, "请明确清理范围 run / gene / all")
+        if not gene or CURRENT_GENE == gene:
+            CURRENT_GENE = None
+        JOB.update(gene=None, stage_running=None, job_id=None)
+        return dict(removed=removed)
+    finally:
+        os.close(fd)
 
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

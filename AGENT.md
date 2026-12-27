@@ -28,7 +28,7 @@ variant_fetcher（变异拉取）
 4. **Manifest 通用字段**（`base_manifest`）：`schema_version`、`module_name`、`module_version`、`run_id`、`created_at_utc`、`input_hash`、`inputs_checksum`、`input_manifests`、`outputs`、`parameters`、`metrics`。
    - `input_hash` = SHA256 over 规范 JSON（键排序 + 紧凑分隔符 + 非 ASCII 转义），**只包含** 输入文件校验和 + `parameters` + `module_version`；**绝不包含** `run_id`/`created_at_utc` 等易变字段。
    - `parameters` 里的数值**禁止浮点**（一律字符串或整数），否则 `input_hash` 会跨语言不一致。
-5. **per-gene 输出**：运行时产物放在 `outputs/<基因>/<阶段>/`（不是 `outputs/<阶段>/`）。webapp 与 Snakemake 都按此约定。改输出路径时记得三处同步：webapp 的 `runner.py`/`status.py`、`workflows/Snakefile`。
+5. **批次输出**：Web 和 Snakemake 使用 `outputs/<基因>/runs/<execution_id>/<阶段>/`。旧路径 `outputs/<基因>/<阶段>/` 用于兼容读取。
 6. **三值证据**：`target_assessment` 的每个评估角度输出 `positive` / `negative` / `unknown`（unknown = 无数据，不是否定），加上 `score`（0~1，越高越适合作为靶点）和 `confidence`。
 7. **外部二进制不入库**：`bin/foldx/*`、`bin/fpocket/*` 都被 `.gitignore` 忽略（只留各自 `README.md`）。它们是目标机器上手动下载/编译的，别把二进制 commit 进去。
 
@@ -55,7 +55,7 @@ make generate-contracts  # 从 schemas/ 重新生成 Pydantic 模型
 make test                # 跑全部测试（pytest）
 python -m webapp         # 启动网页控制台（http://127.0.0.1:8000）
 python scripts/build_sources.py all   # 重建离线快照
-snakemake --cores 1      # 命令行跑流水线（基因在 configs/default.yaml）
+make pipeline GENE=KRT14 # 运行四阶段工作流
 ```
 
 各模块的 CLI：`run-variant-fetcher` / `run-structure-modeling` / `run-target-validation` / `run-target-assessment`。
@@ -107,9 +107,9 @@ sources:
 
 1. `modules/<模块>/`：`pyproject.toml`（poetry，依赖 `contracts` + `typer`，`[tool.poetry.scripts]` 注册 `run-<模块>`）+ `<模块>/cli.py`（Typer）+ 业务逻辑（参考 `target_validation` 的 `pipeline.py`/`manifest.py` 结构）。
 2. `schemas/` 加输出契约（继承 `base_manifest`），`make generate-contracts` 生成模型。
-3. `Makefile` 的 `install` 目标加一行 `pip install -e modules/<模块>`。
-4. 若要进 webapp：`webapp/status.py` 的 `STAGES` 加一个 `Stage`，`runner.py` 加 `run_<模块>`，`main.py` 的 `_run_job` 加一个阶段。
-5. `workflows/Snakefile` 加对应 rule（per-gene 路径 `outputs/{GENE}/<模块>/`）。
+3. 在 `Makefile` 的 `MODULES` 中登记模块。
+4. 在共享配置中注册阶段和 CLI 参数，在共享执行器中登记产物校验，再更新 Web 展示。
+5. `workflows/Snakefile` 加对应 rule（路径 `{BASE}/<模块>/`）。
 
 ### 5.3 改配置
 
@@ -118,8 +118,8 @@ sources:
 
 ## 6. 测试约定
 
-- 测试在 `tests/`，`pytest` 一键跑（当前 65 个）。
-- 输出是 per-gene 结构：测试里造数据用 `tmp_path / "<基因>" / "<阶段>" / ...`。
+- 测试在 `tests/`，通过 `make test` 执行。
+- 新实验通过共享执行器创建。兼容旧数据的测试使用 `tmp_path / "<基因>" / "<阶段>"`。
 - 测 `status`/`runner` 时，用 `monkeypatch.setattr(status, "DEFAULT_OUTPUTS", tmp_path)` 隔离。
 - `test_report.py` 测报告解读；`test_target_assessment.py` 测 assessor 注册表/聚合/端到端。
 

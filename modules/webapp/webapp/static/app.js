@@ -1,4 +1,5 @@
 const STATUS_LABEL = {
+  skipped: "已跳过", timeout: "超时", interrupted: "中断", legacy: "历史实验（旧格式）",
   done: "完成",
   running: "运行中",
   failed: "失败",
@@ -6,6 +7,7 @@ const STATUS_LABEL = {
   not_implemented: "未实现",
 };
 const STATUS_ICON = {
+  skipped: "—", timeout: "⌛", interrupted: "⚠",
   done: "✅",
   running: "⏳",
   failed: "❌",
@@ -16,11 +18,32 @@ const STATUS_ICON = {
 // 当前查看的基因（null = 尚未查看任何基因）
 let currentGene = null;
 
-function statusUrl() {
-  return currentGene ? "/api/status?gene=" + encodeURIComponent(currentGene) : "/api/status";
+let execution = null;
+let revision = 0;
+const byId = id => document.getElementById(id);
+
+function query() {
+  const params = new URLSearchParams();
+  if (currentGene) params.set("gene", currentGene);
+  if (execution) params.set("execution_id", execution);
+  return params.toString();
 }
-function resultsUrl() {
-  return currentGene ? "/api/results?gene=" + encodeURIComponent(currentGene) : "/api/results";
+
+async function get(url) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error((await resp.json()).detail || "读取失败");
+  return resp.json();
+}
+
+function choose(gene, id = null) {
+  currentGene = gene;
+  execution = id;
+  byId("run-detail").hidden = true;
+  byId("run-info").textContent = "读取中…";
+  renderResults({});
+  renderStages([]);
+  renderSummary(null, []);
+  tick();
 }
 
 function label(s) {
@@ -84,19 +107,32 @@ function bindGeneChips() {
     chip.addEventListener("click", () => {
       const g = chip.getAttribute("data-gene");
       if (g && g !== currentGene) {
-        currentGene = g;
-        tick();
+        choose(g);
       }
     });
   });
 }
 
-async function pollStatus() {
-  const resp = await fetch(statusUrl());
-  const data = await resp.json();
-  // 首次加载（currentGene 为空）时，自动选中最近跑的基因
-  if (!currentGene && data.current_gene) {
-    currentGene = data.current_gene;
+function renderStatus(data, runs) {
+  const options = runs.map(run => {
+    const time = run.created_at ? new Date(run.created_at).toLocaleString() : run.execution_id;
+    return new Option(time + " · " + label(run.status) + " · " + run.execution_id.slice(-8), run.execution_id);
+  });
+  const picker = byId("runs");
+  if (picker.dataset.version !== JSON.stringify(runs.map(r => [r.execution_id,r.status]))) {
+    picker.replaceChildren(...options);
+    picker.dataset.version = JSON.stringify(runs.map(r => [r.execution_id,r.status]));
+  }
+  picker.value = execution || "";
+  const run = data.execution;
+  const elapsed = run?.elapsed_seconds;
+  byId("run-info").textContent = run ? [label(run.status), elapsed != null ? elapsed.toFixed(1)+" 秒" : "",run.error].filter(Boolean).join(" · ") : "暂无记录";
+  byId("clear-run").disabled = !execution || execution === "legacy" || data.job.running;
+  byId("config-btn").disabled = !execution || execution === "legacy";
+  byId("logs-btn").disabled = !execution;
+  byId("run-btn").disabled = data.job.running;
+  if (!byId("log-stage").length) {
+    byId("log-stage").replaceChildren(...data.stages.filter(s=>s.status!=="not_implemented").map(s=>new Option(s.name,s.id)));
   }
   renderStages(data.stages);
   renderSummary(data.summary, data.stages);
@@ -113,9 +149,11 @@ async function pollStatus() {
   return data.job.running;
 }
 
-async function loadResults() {
-  const resp = await fetch(resultsUrl());
-  const data = await resp.json();
+function renderResults(data) {
+  const r = data.report;
+  byId("report-stats").textContent = r ? "综合评分 " + (r.score?.toFixed(3) ?? "未知") +
+    " · 置信度 " + (r.confidence?.toFixed(3) ?? "未知") +
+    " · 缺失证据 " + (r.missing.join("、") || "无") : "";
   renderReport(data.report);
   renderVariant(data.variant_input);
   renderScores(data.scores);
@@ -402,10 +440,10 @@ document.getElementById("run-btn").addEventListener("click", async () => {
     return;
   }
   if (!resp.ok) {
-    alert("启动失败");
+    alert(JSON.stringify((await resp.json()).detail));
     return;
   }
-  currentGene = gene;
+  choose(gene, (await resp.json()).execution_id);
   document.getElementById("gene-error").classList.add("hidden");
 });
 
@@ -417,7 +455,7 @@ document.getElementById("clear-gene-btn").addEventListener("click", async () => 
   if (!confirm("确定清空基因 " + currentGene + " 的所有产物吗？")) {
     return;
   }
-  const resp = await fetch("/api/clear?gene=" + encodeURIComponent(currentGene), { method: "POST" });
+  const resp = await fetch("/api/clear?scope=gene&gene=" + encodeURIComponent(currentGene), { method: "POST" });
   if (resp.status === 409) {
     alert("任务运行中，无法清空");
     return;
@@ -426,15 +464,14 @@ document.getElementById("clear-gene-btn").addEventListener("click", async () => 
     alert("清空失败");
     return;
   }
-  currentGene = null;
-  await tick();
+  choose(null);
 });
 
 document.getElementById("clear-btn").addEventListener("click", async () => {
   if (!confirm("确定清空 outputs/ 下所有基因的产物吗？")) {
     return;
   }
-  const resp = await fetch("/api/clear", { method: "POST" });
+  const resp = await fetch("/api/clear?scope=all", { method: "POST" });
   if (resp.status === 409) {
     alert("任务运行中，无法清空");
     return;
@@ -443,18 +480,60 @@ document.getElementById("clear-btn").addEventListener("click", async () => {
     alert("清空失败");
     return;
   }
-  currentGene = null;
-  await tick();
+  choose(null);
 });
 
-async function tick() {
+byId("runs").onchange = event => choose(currentGene, event.target.value);
+byId("clear-run").onclick = async () => {
+  if (!confirm("确认删除 " + currentGene + " 的实验 " + execution + " 及其所有文件？")) return;
+  const resp = await fetch("/api/clear?scope=run&" + query(), {method:"POST"});
+  if (resp.ok) choose(currentGene);
+  else alert((await resp.json()).detail);
+};
+
+async function detail(log) {
+  const key = query();
+  const box = byId("run-detail");
+  if (!box.hidden && box.dataset.key === key + log + byId("log-stage").value) {
+    box.hidden = true;
+    return;
+  }
+  const stage = byId("log-stage").value;
   try {
-    await pollStatus();
-    await loadResults();
+    const value = await get((log ? "/api/logs/" + stage : "/api/config") + "?" + key);
+    if (key !== query() || stage !== byId("log-stage").value) return;
+    box.dataset.key = key + log + stage;
+    box.textContent = log ? value.lines.join("\n") || "暂无日志" : JSON.stringify(value,null,2);
+    box.hidden = false;
+  } catch (e) { alert(e.message); }
+}
+byId("config-btn").onclick = () => detail(false);
+byId("logs-btn").onclick = () => detail(true);
+byId("log-stage").onchange = () => { byId("run-detail").hidden = true; };
+get("/api/environment").then(env => {
+  byId("environment").textContent = [...env.errors,...env.warnings].join("\n") || "环境检查通过";
+}).catch(e => { byId("environment").textContent = e.message; });
+
+async function tick() {
+  const version = ++revision;
+  try {
+    const data = await get("/api/status?" + query());
+    if (version !== revision) return;
+    currentGene = data.current_gene;
+    execution = data.execution?.execution_id || null;
+    const [runs, results] = currentGene ? await Promise.all([
+      get("/api/runs?gene=" + encodeURIComponent(currentGene)),
+      execution ? get("/api/results?" + query()) : {}
+    ]) : [[],{}];
+    if (version !== revision) return;
+    renderStatus(data, runs);
+    renderResults(results);
   } catch (e) {
-    /* 忽略偶发网络错误 */
+    if (version === revision) byId("run-info").textContent = e.message;
+  } finally {
+    if (version === revision) setTimeout(() => {
+      if (version === revision) tick();
+    }, 1500);
   }
 }
-
 tick();
-setInterval(tick, 1000);

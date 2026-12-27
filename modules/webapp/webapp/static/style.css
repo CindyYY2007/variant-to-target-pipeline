@@ -197,3 +197,14 @@ pre {
 }
 
 .hidden { display: none; }
+
+.input-panel { flex-wrap: wrap; }
+.input-panel input, .history select { max-width: 100%; }
+.history { margin: 12px 28px; padding: 14px; border-radius: 8px; }
+.history select { padding: 7px; border: 1px solid #ccd5df; border-radius: 6px; background: white; }
+.history details, #run-detail { flex-basis: 100%; }
+.history pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+.history summary { cursor: pointer; color: #354967; }
+.history button:disabled { opacity: .45; cursor: default; }
+.stage-timeout, .stage-interrupted { color: #a12720; background: #fff2ef; }
+.stage-skipped { color: #687583; }

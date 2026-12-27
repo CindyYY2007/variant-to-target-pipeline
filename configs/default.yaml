@@ -1,5 +1,9 @@
-# 运行配置（框架占位，无实质内容）
-# TODO: 定义各模块运行参数。
+runtime:
+  timeouts:
+    variant_fetcher: 600
+    structure_modeling: 3600
+    target_validation: 600
+    target_assessment: 1800
 # 注意：input_hash 计算中 parameters 禁止使用浮点数值，一律用字符串或整数。
 variant_fetcher:
   gene: "KRT14"
@@ -11,6 +15,7 @@ target:
   impact_direction: "both"       # destabilizing / both
   distance_threshold: 12         # 空间热点聚类距离阈值 (Å)，整数
 structure:
+  foldx_binary: foldx
   structure_source: "auto"        # auto / alphafold_db / pdb / local_fold
   scoring_engine: "foldx"         # 当前仅 foldx
   plddt_threshold: 50             # 整数，避免 input_hash 浮点

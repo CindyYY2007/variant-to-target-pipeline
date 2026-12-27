@@ -65,6 +65,7 @@ def run(
     validate_plan(plan)
     sources = build_sources(plan, sources_dir)
     dims = build_assessor_plan(plan)
+    score_threshold = float(plan.get("score_threshold", 0.5))
     coverage_threshold = float(plan.get("coverage_threshold", 0.5))
 
     prioritized = _load_json(input_path)
@@ -95,7 +96,7 @@ def run(
         if tuples:  # 只保留有 gene 级 assessor 的维度（site 专属维度不出现在 gene 输出）
             gene_by_dim[dim] = {
                 "assessors": [r.to_dict() for (_, r, _) in tuples],
-                "aggregate": aggregate(tuples, coverage_threshold),
+                "aggregate": aggregate(tuples, coverage_threshold, score_threshold),
             }
 
     # site 级：收集所有 site assessor（跨维度），对每个入选位点评估
@@ -125,11 +126,11 @@ def run(
                 "wildtype": site.wildtype,
                 "mutant": site.mutant,
                 "assessors": [r.to_dict() for (_, r, _) in tuples],
-                "aggregate": aggregate(tuples, coverage_threshold),
+                "aggregate": aggregate(tuples, coverage_threshold, score_threshold),
             }
         )
 
-    composite = aggregate(flat_gene, coverage_threshold)
+    composite = aggregate(flat_gene, coverage_threshold, score_threshold)
     ranking = [
         {
             "target": accession,
@@ -141,13 +142,13 @@ def run(
     ]
 
     sources_list = [
-        {"name": s.name, "mode": s.mode, "version": s.version, "path": getattr(s, "path", None)}
+        dict(name=s.name, mode=s.mode, version=s.version, **({"path": s.path} if getattr(s, "path", None) else {}))
         for s in sources.values()
     ]
 
     inputs_checksum = {
         "prioritized_variants": sha256_file(input_path),
-        "structure_manifest": sha256_file(structure_manifest_path),
+        **{f"structure:{key}": sha256_file(path) for key, path in struct.items() if path and path.is_file()},
         "plan": sha256_file(plan_path),
     }
     for name, s in sources.items():
@@ -156,7 +157,8 @@ def run(
             inputs_checksum[f"source:{name}"] = sha256_file(p)
 
     parameters = {
-        "plan_path": str(plan_path),
+        "plan_path": Path(plan_path).name,
+        "score_threshold": str(score_threshold),
         "coverage_threshold": str(coverage_threshold),
     }
     metrics = {
